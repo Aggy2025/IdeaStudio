@@ -1,0 +1,222 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CircuitPythonSimVM,
+  computeIrSensors,
+  createInitialHardwareState,
+  isPointOnWhiteRing,
+  stepPhysics,
+} from './sumobotEngine';
+
+test('Dojo geometry detects 5cm white border ring between 40cm and 45cm', () => {
+  assert.equal(isPointOnWhiteRing(0, 0), false);
+  assert.equal(isPointOnWhiteRing(39, 0), false);
+  assert.equal(isPointOnWhiteRing(42, 0), true);
+  assert.equal(isPointOnWhiteRing(46, 0), false);
+});
+
+test('computeIrSensors reports low analog value (<10000) when sensor hits white ring', () => {
+  // Position robot near the right edge so front sensors (x + 5.5) land inside [40, 45]
+  const { sensors, bitmask } = computeIrSensors({ x: 37, y: 0, heading: 0 });
+  assert.equal(sensors[0].onWhite, true); // FL
+  assert.equal(sensors[1].onWhite, true); // FR
+  assert.ok(sensors[0].analogValue < 10000);
+  assert.equal(bitmask & 0b1100, 0b1100);
+});
+
+test('stepPhysics moves robot forward when both motors have positive throttle', () => {
+  const init = createInitialHardwareState('none');
+  const moving = { ...init, motor1: 1, motor2: 1, robot: { x: 0, y: 0, heading: 0 } };
+  const next = stepPhysics(moving, 0.05);
+  assert.ok(next.robot.x > 1.5);
+  assert.ok(Math.abs(next.robot.y) < 0.01);
+});
+
+test('CircuitPythonSimVM executes IdeaBoard motors, pixel, print, and HCSR04', () => {
+  const code = `
+from ideaboard import IdeaBoard
+from hcsr04 import HCSR04
+from time import sleep
+import board
+
+ib = IdeaBoard()
+sonar = HCSR04(board.IO25, board.IO26)
+ib.pixel = (0, 255, 120)
+ib.motor_1.throttle = 0.8
+ib.motor_2.throttle = 0.8
+dist = sonar.dist_cm()
+print("dist:", dist)
+sleep(0.05)
+`;
+  const init = createInitialHardwareState('static');
+  const vm = new CircuitPythonSimVM(code, init);
+  vm.tick(0.02);
+  const hw = vm.getHardwareState();
+  assert.equal(vm.error, null);
+  assert.deepEqual(hw.pixel, [0, 255, 120]);
+  assert.equal(hw.motor1, 0.8);
+  assert.equal(hw.motor2, 0.8);
+  const outs = vm.drainOutputs();
+  assert.ok(outs.some((line) => line.startsWith('dist:')));
+});
+
+test('CircuitPythonSimVM runs CENFOTEC Sumobot 4-bit IR list comprehension script', () => {
+  const code = `
+import board
+from ideaboard import IdeaBoard
+
+ib = IdeaBoard()
+sen1 = ib.AnalogIn(board.IO36)
+sen2 = ib.AnalogIn(board.IO39)
+sen3 = ib.AnalogIn(board.IO34)
+sen4 = ib.AnalogIn(board.IO35)
+infrarrojos = [sen1, sen2, sen3, sen4]
+
+def arreglo_a_entero(bits):
+    valor = 0
+    for bit in bits:
+        valor = (valor << 1) | bit
+    return valor
+
+def leer_sensores(infrarrojos, valor_critico=10000):
+    return [int(sen.value < valor_critico) for sen in infrarrojos]
+
+bits = leer_sensores(infrarrojos, 10000)
+status = arreglo_a_entero(bits)
+print("status:", status)
+`;
+  const init = createInitialHardwareState('none');
+  init.robot = { x: 37, y: 0, heading: 0 };
+  const updated = stepPhysics(init, 0.01);
+  const vm = new CircuitPythonSimVM(code, updated);
+  vm.tick(0.02);
+  assert.equal(vm.error, null);
+  const outs = vm.drainOutputs();
+  assert.ok(outs.includes('status: 12')); // FL=1, FR=1, BL=0, BR=0 => 0b1100 = 12
+});
+
+test('CircuitPythonSimVM evaluates Python f-strings with expressions', () => {
+  const code = `
+from hcsr04 import HCSR04
+import board
+sonar = HCSR04(board.IO25, board.IO26)
+print(f"[DASH] {'dist'}={sonar.dist_cm()}")
+`;
+  const init = createInitialHardwareState('static');
+  const vm = new CircuitPythonSimVM(code, init);
+  vm.tick(0.02);
+  assert.equal(vm.error, null);
+  const outs = vm.drainOutputs();
+  assert.ok(outs.some((line) => /^\[DASH\] dist=\d+(\.\d+)?$/.test(line)));
+});
+
+test('CircuitPythonSimVM supports keypad.Keys BOOT events, enumerate, and try/except', () => {
+  const code = `
+import board
+import keypad
+from ideaboard import IdeaBoard
+
+ib = IdeaBoard()
+keys = keypad.Keys((board.IO0,), value_when_pressed=False, pull=True)
+sen1 = ib.AnalogIn(board.IO36)
+sen2 = ib.AnalogIn(board.IO39)
+
+for i, s in enumerate([sen1, sen2], start=1):
+    print(f"S{i}:{s.value}")
+
+try:
+    ev = keys.events.get()
+    if ev and ev.released:
+        ib.pixel = (0, 255, 0)
+        print("BOOT_OK")
+except RuntimeError:
+    print("ERR")
+`;
+  const init = createInitialHardwareState('none');
+  const vm = new CircuitPythonSimVM(code, init);
+  vm.setBootPressed(true);
+  vm.setBootPressed(false);
+  vm.tick(0.02);
+  assert.equal(vm.error, null);
+  const outs = vm.drainOutputs();
+  assert.ok(outs.some((l) => l.startsWith('S1:')));
+  assert.ok(outs.some((l) => l.startsWith('S2:')));
+  assert.ok(outs.includes('BOOT_OK'));
+  assert.deepEqual(vm.getHardwareState().pixel, [0, 255, 0]);
+});
+
+test('CircuitPythonSimVM executes IdeaSense Explorer matrix, sensors, and buttons', () => {
+  const code = `
+from ideasense import IdeaSense
+
+idea = IdeaSense()
+idea.matrix_brightness = 0.75
+idea.matrix.fill(0)
+idea.matrix[1, 2] = 1
+_pat = [[1, 0, 0, 0, 1], [0, 0, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 0, 0], [1, 0, 0, 0, 1]]
+for _r in range(5):
+    for _c in range(5):
+        idea.matrix[_c, _r] = _pat[_r][_c]
+print(f"T={idea.temp},H={idea.humid},L={idea.light},BTN={idea.pressed[0]}")
+`;
+  const init = createInitialHardwareState('none');
+  const vm = new CircuitPythonSimVM(code, init);
+  vm.setExplorerSensor('temp', 31.5);
+  vm.setExplorerSensor('humid', 72);
+  vm.setExplorerSensor('light', 88);
+  vm.setExplorerButton(0, true);
+  vm.tick(0.02);
+  assert.equal(vm.error, null);
+  const hw = vm.getHardwareState();
+  assert.equal(hw.explorer.matrixBrightness, 0.75);
+  assert.equal(hw.explorer.matrix[0], 1); // (0,0)
+  assert.equal(hw.explorer.matrix[12], 1); // (2,2)
+  assert.equal(hw.explorer.matrix[1], 0); // (1,0)
+  assert.equal(hw.explorer.matrix[24], 1); // (4,4)
+  const outs = vm.drainOutputs();
+  assert.ok(outs.includes('T=31.5,H=72,L=88,BTN=True'));
+});
+
+test('CircuitPythonSimVM executes SumoBot v2 LED, IR sensors, color, and detector', () => {
+  const code = `
+import board
+from sumobot_v2 import SumoBotV2
+
+sumo = SumoBotV2(board.I2C())
+sumo.led = (12, 34, 200)
+col = list(sumo.color())
+print(f"IR0={sumo.infrared[0]},DET={sumo.detector},R={col[0]}")
+`;
+  const init = createInitialHardwareState('none');
+  const vm = new CircuitPythonSimVM(code, init);
+  vm.setSumoV2Ir(0, 815);
+  vm.setSumoV2Detector(444);
+  vm.setSumoV2Color(0, 0.6);
+  vm.tick(0.02);
+  assert.equal(vm.error, null);
+  const hw = vm.getHardwareState();
+  assert.deepEqual(hw.sumov2.led, [12, 34, 200]);
+  const outs = vm.drainOutputs();
+  assert.ok(outs.includes('IR0=815,DET=444,R=0.6'));
+});
+
+test('createInitialHardwareState configures De frente, De lado, and De espaldas Shikiri poses', () => {
+  const frente = createInitialHardwareState('static', 0);
+  assert.equal(frente.robot.heading, 0);
+  assert.equal(frente.opponent.heading, Math.PI);
+  assert.ok(frente.ultrasonicCm > 0);
+
+  const lado = createInitialHardwareState('static', 1);
+  assert.equal(lado.robot.x, -12);
+  assert.equal(lado.opponent.x, 12);
+  assert.equal(lado.robot.heading, Math.PI / 2);
+  assert.equal(lado.opponent.heading, Math.PI / 2);
+  assert.equal(lado.ultrasonicCm, -1);
+
+  const espaldas = createInitialHardwareState('static', 2);
+  assert.equal(espaldas.robot.heading, Math.PI);
+  assert.equal(espaldas.opponent.heading, 0);
+  assert.equal(espaldas.ultrasonicCm, -1);
+});
+
+

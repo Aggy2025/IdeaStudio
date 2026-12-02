@@ -1,0 +1,6 @@
+{
+  "name": "IdeaStudio — IdeaCode & IdeaScratch para Sumobot",
+  "description": "Entorno unificado de programación visual por bloques (IdeaScratch), editor CircuitPython y consola serial (IdeaCode), y simulador físico Sumobot CENFOTEC para IdeaBoard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

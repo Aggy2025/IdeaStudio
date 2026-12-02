@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+  }
+
+  code,
+  pre,
+  textarea.font-mono,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Blockly surface integration */
+.blocklyToolboxDiv {
+  background-color: #f8fafc !important;
+  border-right: 1px solid #e2e8f0;
+  padding: 6px 0 !important;
+}
+
+.dark .blocklyToolboxDiv {
+  background-color: #0f172a !important;
+  border-right: 1px solid #1e293b;
+}
+
+.blocklyTreeLabel {
+  font-family: var(--font-sans) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: #334155 !important;
+}
+
+.dark .blocklyTreeLabel {
+  color: #cbd5e1 !important;
+}
+
+.blocklyTreeRow {
+  height: 32px !important;
+  line-height: 32px !important;
+  padding-right: 12px !important;
+  margin: 1px 6px !important;
+  border-radius: 6px !important;
+}
+
+.blocklyTreeRow:hover {
+  background-color: #e2e8f0 !important;
+}
+
+.dark .blocklyTreeRow:hover {
+  background-color: #1e293b !important;
+}
+
+.blocklyTreeSelected {
+  background-color: #0284c7 !important;
+}
+
+.blocklyTreeSelected .blocklyTreeLabel {
+  color: #ffffff !important;
+}
+
+.blocklyMainBackground {
+  stroke: none !important;
+}
+
+.blocklyFlyoutBackground {
+  fill: #f1f5f9 !important;
+  fill-opacity: 0.96 !important;
+}
+
+.dark .blocklyFlyoutBackground {
+  fill: #1e293b !important;
+  fill-opacity: 0.96 !important;
+}
+
+.blocklyScrollbarHandle {
+  fill: #cbd5e1 !important;
+}
+
+.dark .blocklyScrollbarHandle {
+  fill: #475569 !important;
+}

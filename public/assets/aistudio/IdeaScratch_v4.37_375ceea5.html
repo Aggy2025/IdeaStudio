@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<!-- saved from url=(0038)https://ideascratch.crcibernetica.com/ -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IdeaScratch v4.37</title>
+    <link rel="icon" type="image/png" href="https://ideascratch.crcibernetica.com/favicon.png">
+    <link rel="stylesheet" href="./IdeaScratch v4.37_files/css2">
+    <link rel="stylesheet" href="./IdeaScratch v4.37_files/icon">
+
+    <script src="./IdeaScratch v4.37_files/ejemplos-locales.js"></script>
+<script id="respaldo-fetch">
+/* Si la página se abre desde un archivo local, los recursos relativos (ejemplos, etc.)
+   se piden primero a la carpeta, luego a ideascratch.crcibernetica.com y, para los
+   ejemplos, por último a los que vienen incluidos en el paquete. */
+(function(){
+  if(location.protocol==='http:'||location.protocol==='https:')return;
+  var orig=window.fetch;
+  function incluido(u){
+    var E=window.__EJEMPLOS_LOCALES,m=typeof u==='string'&&u.match(/^(?:\.\/)?examples\/(.+)$/);
+    if(!E||!m)return null;
+    var cuerpo=m[1]==='manifest.json'?JSON.stringify(E.manifest):E.files[m[1]];
+    return cuerpo===undefined?null:new Response(cuerpo,{status:200});
+  }
+  window.fetch=function(u,o){
+    return orig.call(window,u,o).catch(function(err){
+      if(typeof u!=='string'||/^[a-z][a-z0-9+.-]*:/i.test(u)||/^\/\//.test(u))throw err;
+      return orig.call(window,'https://ideascratch.crcibernetica.com/'+u.replace(/^\.\//,''),o).catch(function(){
+        var r=incluido(u);if(r)return r;throw err;
+      });
+    });
+  };
+})();
+</script>
+<script src="./IdeaScratch v4.37_files/crypto-js.min.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/mqtt.min.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/marked.min.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/mermaid.min.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/blockly.min.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/python_compressed.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/javascript_compressed.js.descarga"></script>
+    <script>
+    if ((localStorage.getItem('ideascratch_lang') || 'en') === 'es') {
+        var s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/blockly@12.4.1/msg/es.js';
+        s.async = false;
+        document.head.appendChild(s);
+    }
+    </script><script src="./IdeaScratch v4.37_files/es.js.descarga"></script>
+
+    <link rel="stylesheet" href="./IdeaScratch v4.37_files/styles.css">
+</head>
+<body>
+
+    <h2>
+        <span id="appTitle">CRCibernetica IdeaScratch v4.37</span>
+        <span class="header-center">
+            <button class="view-tab active" id="viewTabCode" onclick="switchView('code')" data-i18n="tab_code">Código</button>
+            <button class="view-tab" id="viewTabDashboard" onclick="switchView('dashboard')" data-i18n="tab_dashboard">Dashboard</button>
+            <button class="view-tab" id="viewTabDocuments" onclick="switchView('documents')" data-i18n="tab_documents">Documentos</button>
+        </span>
+        <span style="display:flex;gap:8px;">
+            <button onclick="openFirmwareModal()" id="firmwareBtn" class="header-btn" data-i18n="firmware_btn">Firmware</button>
+            <button onclick="openHelpModal()" id="helpBtn" class="header-btn" data-i18n="help_btn">Ayuda</button>
+            <button onclick="toggleLanguage()" id="langBtn" data-i18n="lang_switch">EN</button>
+        </span>
+    </h2>
+
+    <div id="app-layout">
+
+        <div class="sim-sidebar" id="simSidebar">
+            <div class="sim-inner">
+                <div class="sim-controls">
+                    <button class="sim-btn" onclick="runSimulator()" data-i18n="play_sim">▶ Simular</button>
+                    <button class="sim-btn" id="stopSimBtn" onclick="stopSimulator()"><span class="stop-icon"></span><span data-i18n="stop_sim">Detener</span></button>
+                </div>
+                <div class="board-container">
+                    <img src="./IdeaScratch v4.37_files/ideaboard.svg" alt="IdeaBoard" class="board-img">
+                    <div id="sim-pixel"></div>
+                    <div id="sim-motor1-overlay" title="Motor 1"></div>
+                    <div id="sim-motor2-overlay" title="Motor 2"></div>
+                    <div id="sim-servo-io4" class="sim-servo-overlay"></div>
+                    <div id="sim-servo-io5" class="sim-servo-overlay"></div>
+                    <div id="sim-servo-io18" class="sim-servo-overlay"></div>
+                    <div id="sim-servo-io19" class="sim-servo-overlay"></div>
+                    <div id="sim-servo-io23" class="sim-servo-overlay"></div>
+                    <div id="sim-boot-hitbox" title="BOOT Button"></div>
+                    <div id="sim-analog-io33" class="sim-analog-overlay"></div>
+                    <div id="sim-analog-io32" class="sim-analog-overlay"></div>
+                    <div id="sim-analog-io35" class="sim-analog-overlay"></div>
+                    <div id="sim-analog-io34" class="sim-analog-overlay"></div>
+                    <div id="sim-analog-io39" class="sim-analog-overlay"></div>
+                    <div id="sim-analog-io36" class="sim-analog-overlay"></div>
+                    <div id="sim-digital-io4" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io5" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io18" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io19" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io23" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io25" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io26" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io27" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io33" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io32" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io35" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io34" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io39" class="sim-digital-overlay"></div>
+                    <div id="sim-digital-io36" class="sim-digital-overlay"></div>
+                </div>
+                <div class="explorer-container" id="explorerBoard" style="display: none;">
+                    <object data="./IdeaScratch v4.37_files/explorer.svg" type="image/svg+xml" class="board-img" id="explorerSvg"></object>
+                    <div id="sim-explorer-btn-a" class="sim-explorer-btn-overlay" title="Button A"></div>
+                    <div id="sim-explorer-btn-b" class="sim-explorer-btn-overlay" title="Button B"></div>
+                    <div id="sim-explorer-btn-c" class="sim-explorer-btn-overlay" title="Button C"></div>
+                </div>
+                <div id="sim-motors" style="display: none;">
+                    <div class="sim-motor-row">
+                        <span class="sim-motor-label">Motor 1</span>
+                        <div class="sim-motor-bar-wrap">
+                            <div class="sim-motor-bar" id="sim-motor1-bar"></div>
+                        </div>
+                        <span class="sim-motor-value" id="sim-motor1-value">0</span>
+                    </div>
+                    <div class="sim-motor-row">
+                        <span class="sim-motor-label">Motor 2</span>
+                        <div class="sim-motor-bar-wrap">
+                            <div class="sim-motor-bar" id="sim-motor2-bar"></div>
+                        </div>
+                        <span class="sim-motor-value" id="sim-motor2-value">0</span>
+                    </div>
+                </div>
+                <div id="sim-servos" style="display: none;"></div>
+                <div id="sim-analogs" style="display: none;"></div>
+                <div id="sim-digital" style="display: none;"></div>
+                <div id="sim-ir" style="display: none;"></div>
+                <div id="sim-ultrasonic" style="display: none;"></div>
+                <div id="sim-accel" style="display: none;"></div>
+                <div id="sim-sumov2" style="display: flex;" data-built="1"><div class="sim-accel-section-label">Infrarrojos (0-1023)</div><div class="sim-analog-row"><div class="sim-analog-header"><span>Sensor 1</span><span class="sim-analog-value" id="sim-v2-irval-0">0</span></div><input type="range" class="sim-analog-slider" id="sim-v2-ir-0" min="0" max="1023" value="0" step="1"></div><div class="sim-analog-row"><div class="sim-analog-header"><span>Sensor 2</span><span class="sim-analog-value" id="sim-v2-irval-1">0</span></div><input type="range" class="sim-analog-slider" id="sim-v2-ir-1" min="0" max="1023" value="0" step="1"></div><div class="sim-analog-row"><div class="sim-analog-header"><span>Sensor 3</span><span class="sim-analog-value" id="sim-v2-irval-2">0</span></div><input type="range" class="sim-analog-slider" id="sim-v2-ir-2" min="0" max="1023" value="0" step="1"></div><div class="sim-analog-row"><div class="sim-analog-header"><span>Sensor 4</span><span class="sim-analog-value" id="sim-v2-irval-3">0</span></div><input type="range" class="sim-analog-slider" id="sim-v2-ir-3" min="0" max="1023" value="0" step="1"></div><div class="sim-accel-section-label" style="margin-top:6px">Color de la superficie</div><div class="sim-v2-colorwrap"><div class="sim-v2-swatch" id="sim-v2-swatch" style="background: rgb(255, 255, 255);"></div><div class="sim-v2-sliders"><div class="sim-accel-axis"><span class="sim-v2-chan">R</span><input type="range" class="sim-accel-slider" id="sim-v2-color-0" min="0" max="1" step="0.01" value="0.3333333333333333"><span class="sim-accel-val" id="sim-v2-colorval-0">0.33</span></div><div class="sim-accel-axis"><span class="sim-v2-chan">V</span><input type="range" class="sim-accel-slider" id="sim-v2-color-1" min="0" max="1" step="0.01" value="0.3333333333333333"><span class="sim-accel-val" id="sim-v2-colorval-1">0.33</span></div><div class="sim-accel-axis"><span class="sim-v2-chan">A</span><input type="range" class="sim-accel-slider" id="sim-v2-color-2" min="0" max="1" step="0.01" value="0.3333333333333333"><span class="sim-accel-val" id="sim-v2-colorval-2">0.33</span></div></div></div><div class="sim-v2-note">Los tres siempre suman 1 — mover uno ajusta los otros, igual que el sensor real.</div><div class="sim-analog-row"><div class="sim-analog-header"><span>Detector de luz (0-1023)</span><span class="sim-analog-value" id="sim-v2-detval">0</span></div><input type="range" class="sim-analog-slider" id="sim-v2-detector" min="0" max="1023" value="0" step="1"></div><div class="sim-v2-ledrow"><span class="sim-accel-section-label">LED</span><span class="sim-v2-led" id="sim-v2-led" style="background: rgb(0, 0, 0);"></span></div><div class="sim-accel-section-label" style="margin-top:6px">sumo — Acel (m/s²)</div><div class="sim-accel-axis"><span class="sim-accel-axlabel">X</span><input type="range" class="sim-accel-slider" id="sim-v2-accel-0" min="-20" max="20" step="0.1" value="0"><span class="sim-accel-val" id="sim-v2-accelval-0">0.00</span></div><div class="sim-accel-axis"><span class="sim-accel-axlabel">Y</span><input type="range" class="sim-accel-slider" id="sim-v2-accel-1" min="-20" max="20" step="0.1" value="0"><span class="sim-accel-val" id="sim-v2-accelval-1">0.00</span></div><div class="sim-accel-axis"><span class="sim-accel-axlabel">Z</span><input type="range" class="sim-accel-slider" id="sim-v2-accel-2" min="-20" max="20" step="0.1" value="9.8"><span class="sim-accel-val" id="sim-v2-accelval-2">9.80</span></div><div class="sim-accel-section-label" style="margin-top:6px">sumo — Giro (rad/s)</div><div class="sim-accel-axis"><span class="sim-accel-axlabel">X</span><input type="range" class="sim-accel-slider" id="sim-v2-gyro-0" min="-10" max="10" step="0.01" value="0"><span class="sim-accel-val" id="sim-v2-gyroval-0">0.00</span></div><div class="sim-accel-axis"><span class="sim-accel-axlabel">Y</span><input type="range" class="sim-accel-slider" id="sim-v2-gyro-1" min="-10" max="10" step="0.01" value="0"><span class="sim-accel-val" id="sim-v2-gyroval-1">0.00</span></div><div class="sim-accel-axis"><span class="sim-accel-axlabel">Z</span><input type="range" class="sim-accel-slider" id="sim-v2-gyro-2" min="-10" max="10" step="0.01" value="0"><span class="sim-accel-val" id="sim-v2-gyroval-2">0.00</span></div></div>
+                <div id="sim-explorer-sensors" style="display: none;"></div>
+            </div>
+        </div>
+
+        <div class="sim-splitter" id="simSplitter" title="Drag to resize — double-click to reset"></div>
+
+        <div class="ide-panel">
+            <div class="hardware-controls">
+                <button class="hw-btn" onclick="toggleSidebar()" id="toggleSidebarBtn" data-i18n="hide_sidebar">◀ Ocultar Simulador</button>
+
+                <button class="hw-btn" onclick="newProject()" data-i18n="new_project_btn">Nuevo</button>
+
+                <div class="dropdown-wrapper">
+                    <button class="hw-btn" onclick="toggleDropdown('examplesMenu')" data-i18n="examples_btn">Ejemplos ▼</button>
+                    <div class="dropdown-menu" id="examplesMenu"></div>
+                </div>
+
+                <div class="dropdown-wrapper">
+                    <button class="hw-btn" onclick="toggleDropdown('projectsMenu')" data-i18n="projects_btn">Mis Proyectos ▼</button>
+                    <div class="dropdown-menu" id="projectsMenu"></div>
+                </div>
+
+                <div class="dropdown-wrapper">
+                    <button class="hw-btn" onclick="openCsvMenu()" id="csvBtn" disabled="" data-i18n="csv_btn">Archivos CSV ▼</button>
+                    <div class="dropdown-menu" id="csvMenu"></div>
+                </div>
+
+                <button class="hw-btn" onclick="toggleConnection(event)" id="connectBtn" data-i18n="connect_btn" data-i18n-title="connect_btn_title" title="Conectar a la placa (Shift+clic para mostrar todos los puertos serie)">Conectar</button>
+                <button class="hw-btn" onclick="runCode()" id="runBtn" disabled="" data-i18n="run_btn">Ejecutar</button>
+                <button class="hw-btn" onclick="stopCode()" id="stopBtn" disabled="" data-i18n="stop_btn">Detener</button>
+                <span id="statusLabel" class="status" data-i18n="status_disconnected">Estado: Desconectado</span>
+
+                <span class="mqtt-toolbar-group" id="mqttToolbarGroup" style="display:none;">
+                    <span class="mqtt-toolbar-sep"></span>
+                    <button class="hw-btn mqtt-settings-btn" onclick="openMqttSettings()" title="MQTT Settings"><span class="material-icons" style="font-size:16px;vertical-align:middle;">settings</span></button>
+                    <button class="hw-btn" id="mqttConnectBtn" onclick="toggleMqttConnection()" data-i18n="dash_mqtt_connect">Conectar al broker</button>
+                    <button class="hw-btn mqtt-resub-btn" id="mqttResubBtn" onclick="mqttResubscribe()" title="Resubscribe to all widget topics"><span class="material-icons" style="font-size:16px;vertical-align:middle;">refresh</span></button>
+                    <span id="mqttStatus" class="dash-mqtt-status-inline"></span>
+                </span>
+            </div>
+
+            <div id="blocklyDiv"></div>
+
+            <div id="dashboardView" style="display:none;">
+                <div class="dashboard-main-area">
+                    <div class="dashboard-canvas" id="dashboardCanvas">
+                        <div class="dashboard-grid" id="dashboardGrid"></div>
+                    </div>
+                    <button class="dash-sidebar-toggle" id="dashSidebarToggle" onclick="toggleDashEditMode()" title="Toggle widget editor">
+                        <span class="material-icons" id="dashSidebarToggleIcon">chevron_right</span>
+                    </button>
+                    <div class="dashboard-sidebar" id="dashboardSidebar">
+                        <div id="dashboardToolbox"></div>
+                        <div id="dashboardProperties" style="display:none;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="documentsView" style="display:none;">
+                <div class="docs-layout">
+                    <div class="docs-sidebar">
+                        <div class="docs-source-controls">
+                            <button class="docs-open-btn" onclick="docsOpenFolder()" data-i18n="docs_open_folder">📁 Abrir Carpeta</button>
+                            <button class="docs-close-btn" onclick="docsClose()" data-i18n="docs_close">✕ Cerrar</button>
+                        </div>
+                        <div id="docsFileList" class="docs-file-list"></div>
+                    </div>
+                    <div class="docs-content-area" id="docsContentArea">
+                        <div class="docs-empty" id="docsEmpty" data-i18n="docs_empty">Abra una carpeta para ver documentos.</div>
+                        <div class="docs-markdown" id="docsMarkdown"></div>
+                    </div>
+                </div>
+            </div>
+
+            <details class="code-container" id="pythonDetails">
+                <summary><span data-i18n="generated_code">CircuitPython generado (Escribe en code.py) ▼</span><button id="copyCodeBtn" onclick="copyCode(event)" title="Copy code">⎘ Copy</button></summary>
+                <div class="panel-resize-handle" data-panel="codePreview" title="Drag to resize — double-click to reset"></div>
+                <div id="codePreview" data-i18n="code_placeholder"># El código aparecerá aquí...</div>
+            </details>
+
+            <details class="code-container" open="" id="consoleDetails">
+                <summary data-i18n="output_console">Consola de Salida ▼</summary>
+                <div class="panel-resize-handle" data-panel="simConsole" title="Drag to resize — double-click to reset"></div>
+                <div id="simConsole"></div>
+                <button class="clear-console-btn" onclick="document.getElementById('simConsole').innerHTML=''" data-i18n="clear_console">Limpiar Consola</button>
+            </details>
+        </div>
+    </div>
+
+    <xml id="toolbox" style="display: none">
+        <category name="%{BKY_CAT_CONTROL}" colour="#0fBD8C">
+            <block type="controls_forever"></block>
+            <block type="controls_every">
+                <value name="SECONDS"><shadow type="math_number"><field name="NUM">2</field></shadow></value>
+            </block>
+            <block type="time_sleep">
+                <value name="SECONDS"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
+            </block>
+            <block type="controls_repeat_ext">
+                <value name="TIMES">
+                    <shadow type="math_number"><field name="NUM">10</field></shadow>
+                </value>
+            </block>
+            <block type="controls_whileUntil"></block>
+            <block type="controls_for">
+                <value name="FROM">
+                    <shadow type="math_number"><field name="NUM">1</field></shadow>
+                </value>
+                <value name="TO">
+                    <shadow type="math_number"><field name="NUM">10</field></shadow>
+                </value>
+                <value name="BY">
+                    <shadow type="math_number"><field name="NUM">1</field></shadow>
+                </value>
+            </block>
+            <block type="controls_forEach"></block>
+            <block type="controls_flow_statements"></block>
+        </category>
+        <category name="%{BKY_CAT_LOGIC}" colour="#4C97FF">
+            <block type="controls_if"></block>
+            <block type="logic_compare"></block>
+            <block type="logic_operation"></block>
+            <block type="logic_negate"></block>
+            <block type="logic_boolean"></block>
+            <block type="logic_null"></block>
+            <block type="logic_ternary"></block>
+        </category>
+        <category name="%{BKY_CAT_MATH}" colour="#59C059">
+            <block type="math_number"></block>
+            <block type="math_arithmetic">
+                <value name="A"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
+                <value name="B"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
+            </block>
+            <block type="math_single"></block>
+            <block type="math_trig"></block>
+            <block type="math_constant"></block>
+            <block type="text_to_number"></block>
+            <block type="math_number_property">
+                <value name="NUMBER_TO_CHECK"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+            </block>
+            <block type="math_round">
+                <value name="NUM"><shadow type="math_number"><field name="NUM">3.1</field></shadow></value>
+            </block>
+            <block type="math_on_list"></block>
+            <block type="math_modulo">
+                <value name="DIVIDEND"><shadow type="math_number"><field name="NUM">64</field></shadow></value>
+                <value name="DIVISOR"><shadow type="math_number"><field name="NUM">10</field></shadow></value>
+            </block>
+            <block type="math_constrain">
+                <value name="VALUE"><shadow type="math_number"><field name="NUM">50</field></shadow></value>
+                <value name="LOW"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
+                <value name="HIGH"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
+            </block>
+            <block type="math_random_int">
+                <value name="FROM"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
+                <value name="TO"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
+            </block>
+            <block type="math_random_float"></block>
+            <block type="math_atan2">
+                <value name="X"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
+                <value name="Y"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
+            </block>
+        </category>
+        <category name="%{BKY_CAT_TEXT}" colour="#FFBF00">
+            <block type="text_print"></block>
+            <block type="text"></block>
+            <block type="text_join"></block>
+            <block type="text_length"></block>
+            <block type="text_isEmpty"></block>
+            <block type="text_indexOf">
+                <value name="VALUE"><block type="variables_get"><field name="VAR">text</field></block></value>
+            </block>
+            <block type="text_charAt">
+                <value name="VALUE"><block type="variables_get"><field name="VAR">text</field></block></value>
+            </block>
+            <block type="text_getSubstring">
+                <value name="STRING"><block type="variables_get"><field name="VAR">text</field></block></value>
+            </block>
+            <block type="text_changeCase"></block>
+            <block type="text_trim"></block>
+            <block type="text_count">
+                <value name="TEXT"><block type="variables_get"><field name="VAR">text</field></block></value>
+            </block>
+            <block type="text_replace">
+                <value name="TEXT"><block type="variables_get"><field name="VAR">text</field></block></value>
+            </block>
+            <block type="text_reverse">
+                <value name="TEXT"><block type="variables_get"><field name="VAR">text</field></block></value>
+            </block>
+            <block type="text_prompt_ext">
+                <value name="TEXT"><shadow type="text"><field name="TEXT">abc</field></shadow></value>
+            </block>
+        </category>
+        <category name="%{BKY_CAT_VARIABLES}" colour="#FF8C1A" custom="VARIABLE"></category>
+        <category name="%{BKY_CAT_FUNCTIONS}" colour="#FF6680" custom="PROCEDURE"></category>
+        <category name="%{BKY_CAT_LISTS}" colour="#745CA5">
+            <block type="lists_create_with">
+                <mutation items="3"></mutation>
+            </block>
+            <block type="lists_create_with">
+                <mutation items="0"></mutation>
+            </block>
+            <block type="lists_repeat">
+                <value name="NUM"><shadow type="math_number"><field name="NUM">5</field></shadow></value>
+            </block>
+            <block type="lists_length"></block>
+            <block type="lists_isEmpty"></block>
+            <block type="lists_indexOf">
+                <value name="VALUE"><block type="variables_get"><field name="VAR">list</field></block></value>
+            </block>
+            <block type="lists_getIndex">
+                <value name="VALUE"><block type="variables_get"><field name="VAR">list</field></block></value>
+            </block>
+            <block type="lists_setIndex">
+                <value name="LIST"><block type="variables_get"><field name="VAR">list</field></block></value>
+            </block>
+            <block type="lists_getSublist">
+                <value name="LIST"><block type="variables_get"><field name="VAR">list</field></block></value>
+            </block>
+            <block type="lists_split">
+                <value name="DELIM"><shadow type="text"><field name="TEXT">,</field></shadow></value>
+            </block>
+            <block type="lists_sort"></block>
+            <block type="lists_reverse"></block>
+        </category>
+        <category name="%{BKY_CAT_IDEABOARD}" colour="230">
+            <category name="%{BKY_CAT_PIXEL}" colour="230">
+                <block type="ib_pixel"></block>
+                <block type="ib_brightness">
+                    <value name="BRIGHTNESS"><shadow type="math_number"><field name="NUM">0.3</field></shadow></value>
+                </block>
+                <block type="ib_arcoiris">
+                    <value name="VALUE"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                </block>
+            </category>
+            <category name="%{BKY_CAT_MOTOR}" colour="230">
+                <block type="ib_motors">
+                    <value name="MOTOR1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                    <value name="MOTOR2"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                </block>
+            </category>
+            <category name="%{BKY_CAT_SERVO}" colour="180">
+                <block type="ib_servo_setup"></block>
+                <block type="ib_servo_angle">
+                    <value name="ANGLE"><shadow type="math_number"><field name="NUM">90</field></shadow></value>
+                </block>
+            </category>
+            <category name="%{BKY_CAT_PINS}" colour="200">
+                <block type="ib_digital_in_setup"></block>
+                <block type="ib_digital_in_read"></block>
+                <block type="ib_digital_out_setup"></block>
+                <block type="ib_digital_out_write"></block>
+                <block type="ib_analog_in_setup"></block>
+                <block type="ib_analog_in_read"></block>
+                <block type="ib_analog_out_setup"></block>
+                <block type="ib_analog_out_write">
+                    <value name="VALUE"><shadow type="math_number"><field name="NUM">32768</field></shadow></value>
+                </block>
+                <block type="ib_map_range"></block>
+            </category>
+            <category name="%{BKY_CAT_DATA}" colour="230">
+                <block type="data_log"></block>
+            </category>
+            <category name="%{BKY_CAT_BUTTON}" colour="65">
+                <block type="ib_event_handler"></block>
+                <block type="ib_event_state"></block>
+            </category>
+        </category>
+        <category name="%{BKY_CAT_IOT}" colour="195">
+            <block type="mqtt_setup"></block>
+            <block type="mqtt_subscribe">
+                <value name="TOPIC"><shadow type="text"><field name="TEXT">iot/test/messages</field></shadow></value>
+            </block>
+            <block type="mqtt_loop"></block>
+            <block type="mqtt_publish">
+                <value name="TOPIC"><shadow type="text"><field name="TEXT">iot/test/messages</field></shadow></value>
+                <value name="MESSAGE"><shadow type="text"><field name="TEXT">Hello!</field></shadow></value>
+            </block>
+            <block type="mqtt_on_message"></block>
+            <block type="mqtt_received_message"></block>
+            <block type="mqtt_received_topic"></block>
+        </category>
+        <category name="%{BKY_CAT_DASHBOARD}" colour="160">
+            <block type="dashboard_send">
+                <mutation items="1"></mutation>
+                <value name="KEY0"><shadow type="text"><field name="TEXT">temp</field></shadow></value>
+                <value name="VALUE0"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+            </block>
+            <block type="dashboard_on_receive"></block>
+            <block type="dashboard_key"></block>
+            <block type="dashboard_value"></block>
+        </category>
+        <category name="%{BKY_CAT_SUMOBOT}" colour="30">
+            <category name="%{BKY_CAT_MOTION}" colour="30">
+                <block type="sumo_calibrate_gyro">
+                    <value name="SECONDS"><shadow type="math_number"><field name="NUM">2</field></shadow></value>
+                </block>
+                <block type="sumo_straight_move">
+                    <value name="DURATION"><shadow type="math_number"><field name="NUM">2</field></shadow></value>
+                </block>
+                <block type="sumo_turn_degrees">
+                    <value name="DEGREES"><shadow type="math_number"><field name="NUM">90</field></shadow></value>
+                    <value name="SPEED"><shadow type="math_number"><field name="NUM">0.25</field></shadow></value>
+                </block>
+            </category>
+            <category name="%{BKY_CAT_INFRARED}" colour="30">
+                <block type="sumo_ir_setup"></block>
+                <block type="sumo_ir_read"></block>
+            </category>
+            <category name="%{BKY_CAT_ULTRASONIC}" colour="30">
+                <block type="sumo_ultrasonic_setup"></block>
+                <block type="sumo_ultrasonic_read"></block>
+            </category>
+            <category name="%{BKY_CAT_ACCELGYRO}" colour="30">
+                <block type="sumo_accel_setup"></block>
+                <block type="sumo_accel_read"></block>
+                <block type="sumo_gyro_read"></block>
+            </category>
+        </category>
+        <category name="%{BKY_CAT_SUMOBOTV2}" colour="260">
+            <category name="%{BKY_CAT_SUMOV2_SETUP}" colour="260">
+                <block type="sumov2_setup"></block>
+                <block type="sumov2_led">
+                    <value name="R"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                    <value name="G"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                    <value name="B"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                </block>
+            </category>
+            <category name="%{BKY_CAT_SUMOV2_SENSORS}" colour="260">
+                <block type="sumov2_ir_read"></block>
+                <block type="sumov2_measure_infrared"></block>
+                <block type="sumov2_accel_read"></block>
+                <block type="sumov2_gyro_read"></block>
+                <block type="sumov2_detector"></block>
+            </category>
+            <category name="%{BKY_CAT_SUMOV2_COLOR}" colour="260">
+                <block type="sumov2_color_table">
+                    <statement name="ROWS">
+                        <block type="sumov2_color_row">
+                            <field name="NAME">blue</field>
+                            <field name="R">0.15</field>
+                            <field name="G">0.15</field>
+                            <field name="B">0.7</field>
+                        </block>
+                    </statement>
+                </block>
+                <block type="sumov2_color_row"></block>
+                <block type="sumov2_measure_color"></block>
+                <block type="sumov2_color_name">
+                    <value name="COLOR"><block type="sumov2_measure_color"></block></value>
+                </block>
+                <block type="sumov2_color_is">
+                    <value name="COLOR"><block type="sumov2_measure_color"></block></value>
+                </block>
+            </category>
+        </category>
+        <category name="%{BKY_CAT_EXPLORER}" colour="290">
+            <category name="%{BKY_CAT_EXPLORER_SETUP}" colour="290">
+                <block type="explorer_setup"></block>
+            </category>
+            <category name="%{BKY_CAT_EXPLORER_MATRIX}" colour="290">
+                <block type="explorer_show_char">
+                    <value name="CHAR"><shadow type="text"><field name="TEXT">A</field></shadow></value>
+                </block>
+                <block type="explorer_scroll_text">
+                    <value name="TEXT"><shadow type="text"><field name="TEXT">HELLO</field></shadow></value>
+                    <value name="SPEED"><shadow type="math_number"><field name="NUM">0.08</field></shadow></value>
+                </block>
+                <block type="explorer_draw_icon"></block>
+                <block type="explorer_matrix_draw"></block>
+                <block type="explorer_matrix_set">
+                    <value name="X"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                    <value name="Y"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+                </block>
+                <block type="explorer_matrix_fill"></block>
+                <block type="explorer_matrix_brightness">
+                    <value name="BRIGHTNESS"><shadow type="math_number"><field name="NUM">0.3</field></shadow></value>
+                </block>
+            </category>
+            <category name="%{BKY_CAT_EXPLORER_SENSORS}" colour="290">
+                <block type="explorer_temp"></block>
+                <block type="explorer_humid"></block>
+                <block type="explorer_light"></block>
+                <block type="explorer_accel"></block>
+                <block type="explorer_gyro"></block>
+            </category>
+            <category name="%{BKY_CAT_EXPLORER_BUTTONS}" colour="290">
+                <block type="explorer_button_state"></block>
+            </category>
+        </category>
+    </xml>
+
+    <script src="./IdeaScratch v4.37_files/i18n.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/blocks.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/generators.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/simulator.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/serial.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/storage.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/dashboard.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/documents.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/workspace.js.descarga"></script><canvas class="blocklyComputeCanvas"></canvas>
+    <script src="./IdeaScratch v4.37_files/firmware.js.descarga"></script>
+    <script src="./IdeaScratch v4.37_files/help.js.descarga"></script>
+<script src="./IdeaScratch v4.37_files/importador.js"></script>
+
+    <!-- CSV Viewer Modal -->
+    <!-- MQTT Settings Modal -->
+    <div id="mqttSettingsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="MQTT Settings">
+        <div class="modal-box mqtt-modal-box">
+            <div class="modal-header">
+                <span data-i18n="dash_mqtt_settings_title">Configuración MQTT</span>
+                <button class="modal-close-btn" onclick="closeMqttSettings()">✕</button>
+            </div>
+            <div class="mqtt-modal-body">
+                <label class="mqtt-modal-label" data-i18n="dash_mqtt_broker_url">URL del Broker</label>
+                <input id="mqttBrokerUrl" class="mqtt-modal-input" placeholder="wss://broker.hivemq.com:8884/mqtt" value="wss://broker.hivemq.com:8884/mqtt" spellcheck="false">
+                <label class="mqtt-modal-label" data-i18n="dash_mqtt_username">Usuario</label>
+                <input id="mqttUser" class="mqtt-modal-input" placeholder="(optional)" spellcheck="false">
+                <label class="mqtt-modal-label" data-i18n="dash_mqtt_password">Contraseña</label>
+                <input id="mqttPass" class="mqtt-modal-input" type="password" placeholder="(optional)">
+            </div>
+        </div>
+    </div>
+
+    <div id="csvViewerModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="CSV Viewer">
+        <div class="modal-box csv-modal-box">
+            <div class="modal-header">
+                <span id="csvViewerTitle"></span>
+                <button id="csvViewerClose" class="modal-close-btn">✕</button>
+            </div>
+            <div class="csv-modal-body">
+                <table id="csvViewerTable"></table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firmware Upgrade Modal -->
+    <div id="firmwareModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Firmware Upgrade" style="display: none;">
+        <div class="modal-box fw-modal-box">
+            <div class="modal-header">
+                <span data-i18n="fw_modal_title">Actualización de Firmware</span>
+                <button id="firmwareCloseBtn" class="modal-close-btn">✕</button>
+            </div>
+            <div class="fw-modal-body">
+                <div class="fw-warning-box" data-i18n="fw_warning">⚠ Advertencia: Cargar firmware borrará todo en el IdeaBoard, incluyendo archivos y código.</div>
+                <div class="fw-instructions">
+                    <span data-i18n-html="fw_instructions_title"><strong>Para entrar en modo bootloader:</strong></span><br>
+                    <span data-i18n-html="fw_step1">1. Mantenga presionado el botón <strong>BOOT</strong> del IdeaBoard</span><br>
+                    <span data-i18n-html="fw_step2">2. Presione y suelte <strong>RESET</strong></span><br>
+                    <span data-i18n-html="fw_step3">3. Suelte <strong>BOOT</strong> — luego haga clic en Cargar Firmware</span><br>
+                    <span data-i18n-html="fw_step4">4. Espere <strong>Firmware flashed successfully!</strong> — luego presione <strong>RST</strong> para reiniciar</span>
+                </div>
+                <div>
+                    <label class="fw-label" data-i18n="fw_version_label">Versión de Firmware</label>
+                    <select id="firmwareSelect"><option value="ideaboard13092026.bin">IdeaBoard Firmware 9/13/2026</option></select>
+                </div>
+                <button id="firmwareFlashBtn" data-i18n="fw_flash_btn">Cargar Firmware</button>
+                <div id="firmwareLog"></div>
+                <button id="firmwareCopyLogBtn" data-i18n="fw_copy_log" data-i18n-title="fw_copy_log_title" title="Copiar el registro de carga y la traza serial para diagnóstico">Copiar registro</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="helpModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Help">
+        <div class="modal-box help-modal-box">
+            <div class="modal-header">
+                <span data-i18n="help_title">Ayuda</span>
+                <button id="helpCloseBtn" class="modal-close-btn">✕</button>
+            </div>
+            <div class="help-modal-body">
+                <div id="helpNav"><div class="help-nav-item" data-section="getting-started">Primeros Pasos</div><div class="help-nav-item" data-section="simulator">Simulador</div><div class="help-nav-item" data-section="hardware">Conectar Hardware</div><div class="help-nav-item" data-section="firmware">Actualizar Firmware</div><div class="help-nav-item" data-section="troubleshooting">Solución de Problemas</div><div class="help-nav-item" data-section="dashboard">Dashboard</div><div class="help-nav-item" data-section="documents">Documentos</div><div class="help-nav-item" data-section="timer">Temporizador</div><div class="help-nav-item" data-section="reference">Referencia</div><div class="help-nav-item" data-section="about">Acerca de</div></div>
+                <div id="helpContent"></div>
+            </div>
+        </div>
+    </div>
+
+
+
+</body></html>

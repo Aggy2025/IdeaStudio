@@ -1,0 +1,1547 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  Cpu,
+  FolderTree,
+  Play,
+  Plus,
+  X,
+} from 'lucide-react';
+import { convertPythonToBlocklyState } from './core/blockly/pythonToBlocks';
+import type { LangCode } from './core/blockly/sumobotBlocks';
+import { parsePlotterLine } from './core/serial/plotterParser';
+import { WebSerialCircuitPythonClient } from './core/serial/webSerialClient';
+import {
+  CircuitPythonSimVM,
+  createInitialHardwareState,
+  type OpponentMode,
+  type StartingMode,
+  type SimulatorHardwareState,
+} from './core/simulator/sumobotEngine';
+import {
+  BLOCKLY_PRESETS,
+  INITIAL_LOCAL_FILES,
+  getCopy,
+  type WorkspaceFile,
+} from './core/workspace/presets';
+import { BlocklyCanvas } from './components/BlocklyCanvas';
+import {
+  ConsolePlotterPanel,
+  type ConsoleEntry,
+  type PlotSeriesSample,
+} from './components/ConsolePlotterPanel';
+import { DocumentsView } from './components/DocsAndFirmwareViews';
+import { FileExplorerPanel } from './components/FileExplorerPanel';
+import { PythonCodeEditor } from './components/PythonCodeEditor';
+import { RoverBleView } from './components/RoverBleView';
+import { SimulatorPanel, type SimViewMode } from './components/SimulatorPanel';
+import { SumobotSensorsView } from './components/SumobotSensorsView';
+import { TopBar, type AppSection } from './components/TopBar';
+
+type EditorMode = 'blocks' | 'split' | 'code';
+
+const STORAGE_KEY = 'ideastudio_workspace_v3';
+
+export default function App() {
+  const [lang, setLang] = useState<LangCode>('es');
+  const [darkMode, setDarkMode] = useState(false);
+  const [activeSection, setActiveSection] = useState<AppSection>('workspace');
+  const [editorMode, setEditorMode] = useState<EditorMode>('split');
+  const [showExplorer, setShowExplorer] = useState(true);
+  const [showSimulator, setShowSimulator] = useState(true);
+  const [examplesOpen, setExamplesOpen] = useState(false);
+
+  // Files state (localStorage persisted for local workspace; real board files load on USB connect)
+  const [files, setFiles] = useState<WorkspaceFile[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as WorkspaceFile[];
+        if (Array.isArray(parsed)) {
+          const localOnly = parsed.filter((f) => f.origin === 'local');
+          if (localOnly.length > 0) return localOnly;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [...INITIAL_LOCAL_FILES];
+  });
+  const [openTabIds, setOpenTabIds] = useState<string[]>([
+    INITIAL_LOCAL_FILES[0].id,
+    INITIAL_LOCAL_FILES[1].id,
+  ]);
+  const [activeFileId, setActiveFileId] = useState<string>(
+    INITIAL_LOCAL_FILES[0].id,
+  );
+
+  // Blockly preset + sync state
+  const [presetState, setPresetState] = useState<Record<string, unknown> | null>(
+    BLOCKLY_PRESETS[0].state,
+  );
+  const [presetVersion, setPresetVersion] = useState(1);
+  const [emitOnLoad, setEmitOnLoad] = useState(true);
+  const [autoSyncToBlocks, setAutoSyncToBlocks] = useState(true);
+  const [lastGeneratedCode, setLastGeneratedCode] = useState<string>('');
+  const [codeManuallyEdited, setCodeManuallyEdited] = useState(false);
+  const codeManuallyEditedRef = useRef(false);
+  const codeToBlocksTimerRef = useRef<number | null>(null);
+
+  // Simulator state
+  const [simViewMode, setSimViewMode] = useState<SimViewMode>('dojo');
+  const [opponentMode, setOpponentMode] = useState<OpponentMode>('patrol');
+  const [startingMode, setStartingMode] = useState<StartingMode>(0);
+  const [hardware, setHardware] = useState<SimulatorHardwareState>(() =>
+    createInitialHardwareState('patrol', 0),
+  );
+  const [simRunning, setSimRunning] = useState(false);
+  const vmRef = useRef<CircuitPythonSimVM | null>(null);
+
+  // Console & Telemetry state
+  const [logs, setLogs] = useState<ConsoleEntry[]>([
+    {
+      id: 1,
+      kind: 'system',
+      text: 'IdeaStudio listo — IdeaScratch + IdeaCode + Simulador Sumobot CENFOTEC.',
+    },
+  ]);
+  const [plotHistory, setPlotHistory] = useState<PlotSeriesSample[]>([]);
+  const [consoleTab, setConsoleTab] = useState<'console' | 'plotter'>('console');
+  const [consoleCollapsed, setConsoleCollapsed] = useState(false);
+  const logIdRef = useRef(2);
+
+  // Web Serial device connection
+  const serialRef = useRef<WebSerialCircuitPythonClient | null>(null);
+  const [isConnected, setIsConnected] = useState(false);
+  const [inRepl, setInRepl] = useState(false);
+  const [isLoadingDeviceFiles, setIsLoadingDeviceFiles] = useState(false);
+  const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
+  const boardRunningRef = useRef(false);
+  const circuitPyDirHandleRef = useRef<{
+    getFileHandle?: (
+      name: string,
+      opts?: { create?: boolean },
+    ) => Promise<{
+      createWritable: () => Promise<{
+        write: (data: string) => Promise<void>;
+        close: () => Promise<void>;
+      }>;
+    }>;
+  } | null>(null);
+
+  const t = getCopy(lang);
+
+  // Sync Tailwind dark class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) root.classList.add('dark');
+    else root.classList.remove('dark');
+  }, [darkMode]);
+
+  useEffect(() => {
+    codeManuallyEditedRef.current = codeManuallyEdited;
+  }, [codeManuallyEdited]);
+
+  const appendLog = useCallback(
+    (kind: ConsoleEntry['kind'], text: string) => {
+      const id = logIdRef.current++;
+      setLogs((prev) => [...prev.slice(-240), { id, kind, text }]);
+
+      const parsed = parsePlotterLine(text);
+      if (parsed) {
+        const channels: Record<string, number> = {};
+        parsed.channels.forEach((c) => {
+          channels[c.label] = c.value;
+        });
+        setPlotHistory((prev) => [
+          ...prev.slice(-180),
+          { timestampMs: Date.now(), channels },
+        ]);
+      }
+    },
+    [],
+  );
+
+  // Initialize Web Serial client callbacks
+  useEffect(() => {
+    const client = new WebSerialCircuitPythonClient();
+    client.onLine = (line) => appendLog('stdout', line);
+    client.onReplStateChange = (active) => {
+      setInRepl(active);
+      if (active) {
+        boardRunningRef.current = false;
+      }
+    };
+    client.onStatusChange = (connected, label) => {
+      setIsConnected(connected);
+      if (!connected) {
+        boardRunningRef.current = false;
+        setInRepl(false);
+        setIsLoadingDeviceFiles(false);
+        setFiles((prev) => {
+          const next = prev.filter((f) => !f.id.startsWith('serial-device-'));
+          return next.length > 0 ? next : [...INITIAL_LOCAL_FILES];
+        });
+        setOpenTabIds((prev) => {
+          const next = prev.filter((id) => !id.startsWith('serial-device-'));
+          return next.length > 0 ? next : [INITIAL_LOCAL_FILES[0].id];
+        });
+        setActiveFileId((prev) =>
+          prev.startsWith('serial-device-') ? INITIAL_LOCAL_FILES[0].id : prev,
+        );
+      }
+      appendLog(
+        'system',
+        connected
+          ? `USB conectado: ${label}`
+          : 'Dispositivo USB desconectado.',
+      );
+    };
+    serialRef.current = client;
+    return () => {
+      void client.disconnect();
+    };
+  }, [appendLog]);
+
+  // Persist only local files to localStorage (never stale board files)
+  useEffect(() => {
+    try {
+      const localOnly = files.filter((f) => f.origin === 'local');
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(localOnly));
+    } catch {
+      // ignore quota
+    }
+  }, [files]);
+
+  const activeFile = files.find((f) => f.id === activeFileId) ?? files[0];
+  const openTabs = openTabIds
+    .map((id) => files.find((f) => f.id === id))
+    .filter((f): f is WorkspaceFile => Boolean(f));
+
+  const convertCodeStringToBlocks = useCallback(
+    (
+      code: string,
+      options?: {
+        switchToSplit?: boolean;
+        logSummary?: boolean;
+        preserveManualCode?: boolean;
+      },
+    ) => {
+      const res = convertPythonToBlocklyState(code, lang);
+      setEmitOnLoad(false);
+      setPresetState(res.workspaceState);
+      setPresetVersion((v) => v + 1);
+      if (!options?.preserveManualCode) {
+        setCodeManuallyEdited(false);
+      }
+      if (options?.switchToSplit && editorMode === 'code') {
+        setEditorMode('split');
+      }
+      if (options?.logSummary) {
+        appendLog(
+          'system',
+          lang === 'es'
+            ? `Código convertido a ${res.convertedCount} bloques.`
+            : `Converted code to ${res.convertedCount} blocks.`,
+        );
+      }
+    },
+    [lang, editorMode, appendLog],
+  );
+
+  const handleBlocklyCodeGenerated = useCallback(
+    (generated: string) => {
+      setLastGeneratedCode(generated);
+      setCodeManuallyEdited(false);
+      codeManuallyEditedRef.current = false;
+
+      const targetId =
+        activeFile && activeFile.language === 'python'
+          ? activeFile.id
+          : 'local-code-py';
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.id === targetId ? { ...f, content: generated, dirty: false } : f,
+        ),
+      );
+    },
+    [activeFile],
+  );
+
+  const handleResyncFromBlocks = () => {
+    if (!lastGeneratedCode) return;
+    setCodeManuallyEdited(false);
+    const targetId =
+      activeFile && activeFile.language === 'python'
+        ? activeFile.id
+        : 'local-code-py';
+    setFiles((prev) =>
+      prev.map((f) =>
+        f.id === targetId
+          ? { ...f, content: lastGeneratedCode, dirty: false }
+          : f,
+      ),
+    );
+    appendLog('system', t.syncNotice);
+  };
+
+  const handleConvertActiveFileToBlocks = () => {
+    if (!activeFile || activeFile.language !== 'python') return;
+    convertCodeStringToBlocks(activeFile.content, {
+      switchToSplit: true,
+      logSummary: true,
+    });
+  };
+
+  const handleOpenFile = async (id: string) => {
+    setActiveFileId(id);
+    setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    const target = files.find((f) => f.id === id);
+    if (!target) {
+      if (editorMode === 'blocks') setEditorMode('split');
+      return;
+    }
+
+    if (target.path.startsWith('IdeaSense_Explorer/')) {
+      setSimViewMode('explorer');
+    } else if (target.path.startsWith('Sumobot_v2/')) {
+      setSimViewMode('board');
+    }
+
+    let resolvedTarget = target;
+    if (
+      target.origin === 'device' &&
+      target.needsFetch &&
+      isConnected &&
+      serialRef.current
+    ) {
+      const client = serialRef.current;
+      const wasRunning = boardRunningRef.current;
+      try {
+        const res = await client.readBoardFile(target.path);
+        resolvedTarget = {
+          ...target,
+          content: res.content,
+          isBinary: res.isBinary,
+          needsFetch: false,
+        };
+        setFiles((prev) =>
+          prev.map((f) => (f.id === id ? resolvedTarget : f)),
+        );
+        if (wasRunning) {
+          await client.softReboot();
+        }
+      } catch (err) {
+        appendLog(
+          'error',
+          err instanceof Error ? err.message : `Error al leer ${target.path}`,
+        );
+      }
+    }
+
+    if (
+      resolvedTarget.language === 'python' &&
+      !resolvedTarget.isBinary &&
+      autoSyncToBlocks
+    ) {
+      convertCodeStringToBlocks(resolvedTarget.content, {
+        preserveManualCode: resolvedTarget.origin === 'device',
+      });
+    }
+    if (editorMode === 'blocks') {
+      setEditorMode('split');
+    }
+  };
+
+  const handleCloseTab = (id: string) => {
+    setOpenTabIds((prev) => {
+      const next = prev.filter((tId) => tId !== id);
+      if (activeFileId === id && next.length > 0) {
+        setActiveFileId(next[next.length - 1]);
+      }
+      return next;
+    });
+  };
+
+  const handleChangeFileContent = (id: string, content: string) => {
+    setCodeManuallyEdited(true);
+    setFiles((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, content, dirty: true } : f)),
+    );
+
+    const target = files.find((f) => f.id === id);
+    if (autoSyncToBlocks && target?.language === 'python') {
+      if (codeToBlocksTimerRef.current) {
+        window.clearTimeout(codeToBlocksTimerRef.current);
+      }
+      codeToBlocksTimerRef.current = window.setTimeout(() => {
+        convertCodeStringToBlocks(content, { preserveManualCode: true });
+      }, 450);
+    }
+  };
+
+  const handleCreateFile = (customName?: string) => {
+    const idx = files.length + 1;
+    let rawName = (customName || `estrategia_${idx}.py`).trim();
+    if (!/\.(py|md|txt|json)$/i.test(rawName)) {
+      rawName = `${rawName}.py`;
+    }
+    const language: WorkspaceFile['language'] = rawName.endsWith('.md')
+      ? 'markdown'
+      : rawName.endsWith('.json')
+        ? 'json'
+        : 'python';
+    const content =
+      language === 'markdown'
+        ? `# ${rawName}\n\nNotas del proyecto Sumobot.\n`
+        : `# ${rawName}\nfrom ideaboard import IdeaBoard\nfrom time import sleep\n\nib = IdeaBoard()\nwhile True:\n    ib.pixel = (0, 180, 255)\n    sleep(0.2)\n`;
+
+    const newFile: WorkspaceFile = {
+      id: `local-custom-${Date.now()}`,
+      name: rawName,
+      path: `Sumobot/${rawName}`,
+      origin: 'local',
+      language,
+      content,
+      dirty: false,
+    };
+    setFiles((prev) => [...prev, newFile]);
+    setOpenTabIds((prev) => [...prev, newFile.id]);
+    setActiveFileId(newFile.id);
+    if (editorMode === 'blocks') setEditorMode('split');
+    if (language === 'python' && autoSyncToBlocks) {
+      convertCodeStringToBlocks(content);
+    }
+  };
+
+  const handleRenameFile = (id: string, rawNewName: string) => {
+    const trimmed = rawNewName.trim();
+    if (!trimmed) return;
+    setFiles((prev) =>
+      prev.map((f) => {
+        if (f.id !== id) return f;
+        const slashIdx = f.path.lastIndexOf('/');
+        const folderPrefix = slashIdx >= 0 ? f.path.slice(0, slashIdx + 1) : '';
+        const language: WorkspaceFile['language'] = trimmed.endsWith('.md')
+          ? 'markdown'
+          : trimmed.endsWith('.json')
+            ? 'json'
+            : 'python';
+        return {
+          ...f,
+          name: trimmed,
+          path: `${folderPrefix}${trimmed}`,
+          language,
+        };
+      }),
+    );
+  };
+
+  const handleDeleteFile = (id: string) => {
+    if (files.length <= 1) return;
+    const remaining = files.filter((f) => f.id !== id);
+    setFiles(remaining);
+    setOpenTabIds((prev) => prev.filter((tId) => tId !== id));
+    if (activeFileId === id && remaining.length > 0) {
+      const next = remaining[0];
+      setActiveFileId(next.id);
+      setOpenTabIds((prev) => (prev.includes(next.id) ? prev : [...prev, next.id]));
+    }
+  };
+
+  const handleDownloadFile = (id: string) => {
+    const target = files.find((f) => f.id === id);
+    if (!target) return;
+    const blob = new Blob([target.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = target.name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFiles = async (fileList: FileList) => {
+    const loaded: WorkspaceFile[] = [];
+    for (const file of Array.from(fileList)) {
+      if (!/\.(py|md|txt|json)$/i.test(file.name)) continue;
+      const text = await file.text();
+      loaded.push({
+        id: `import-${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: file.name,
+        path: `Sumobot/${file.name}`,
+        origin: 'local',
+        language: file.name.endsWith('.md')
+          ? 'markdown'
+          : file.name.endsWith('.json')
+            ? 'json'
+            : 'python',
+        content: text,
+      });
+    }
+    if (loaded.length > 0) {
+      setFiles((prev) => [...loaded, ...prev]);
+      setOpenTabIds((prev) => [loaded[0].id, ...prev]);
+      setActiveFileId(loaded[0].id);
+      if (editorMode === 'blocks') setEditorMode('split');
+      if (loaded[0].language === 'python' && autoSyncToBlocks) {
+        convertCodeStringToBlocks(loaded[0].content);
+      }
+      appendLog(
+        'system',
+        lang === 'es'
+          ? `${loaded.length} archivo(s) importado(s) al Explorador.`
+          : `${loaded.length} file(s) imported into Explorer.`,
+      );
+    }
+  };
+
+  const handleOpenLocalFolder = async (targetOrigin: 'local' | 'device' = 'local') => {
+    type DirEntry = {
+      kind: string;
+      name: string;
+      getFile?: () => Promise<File>;
+      values?: () => AsyncIterable<DirEntry>;
+    };
+    type DirPickerHandle = {
+      name?: string;
+      values: () => AsyncIterable<DirEntry>;
+      getFileHandle?: (
+        name: string,
+        opts?: { create?: boolean },
+      ) => Promise<{
+        createWritable: () => Promise<{
+          write: (data: string) => Promise<void>;
+          close: () => Promise<void>;
+        }>;
+      }>;
+    };
+    const win = window as unknown as {
+      showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<DirPickerHandle>;
+    };
+    if (!win.showDirectoryPicker) {
+      appendLog(
+        'system',
+        lang === 'es'
+          ? 'El selector nativo de carpetas requiere Chrome/Edge; puedes usar "Importar archivo" en el Explorador.'
+          : 'Native folder picker requires Chrome/Edge; use "Import file" in Explorer.',
+      );
+      return;
+    }
+    try {
+      const dir = await win.showDirectoryPicker(
+        targetOrigin === 'device' ? { mode: 'readwrite' } : { mode: 'read' },
+      );
+      if (targetOrigin === 'device') {
+        circuitPyDirHandleRef.current = dir;
+      }
+      const folderLabel =
+        targetOrigin === 'device' ? 'CIRCUITPY' : dir.name || 'Local';
+      const loaded: WorkspaceFile[] = [];
+
+      const readEntry = async (entry: DirEntry, prefix: string) => {
+        if (
+          entry.kind === 'file' &&
+          entry.getFile &&
+          /\.(py|md|txt|toml|json)$/i.test(entry.name)
+        ) {
+          const file = await entry.getFile();
+          const text = await file.text();
+          const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+          loaded.push({
+            id: `fs-${targetOrigin}-${relPath}-${Date.now()}`,
+            name: entry.name,
+            path: targetOrigin === 'device' ? relPath : `${folderLabel}/${relPath}`,
+            origin: targetOrigin,
+            language:
+              entry.name.endsWith('.md') ||
+              entry.name.endsWith('.txt') ||
+              entry.name.endsWith('.toml')
+                ? 'markdown'
+                : entry.name.endsWith('.json')
+                  ? 'json'
+                  : 'python',
+            content: text,
+          });
+        } else if (
+          entry.kind === 'directory' &&
+          entry.values &&
+          entry.name === 'lib'
+        ) {
+          for await (const child of entry.values()) {
+            await readEntry(child, prefix ? `${prefix}/${entry.name}` : entry.name);
+          }
+        }
+      };
+
+      for await (const entry of dir.values()) {
+        await readEntry(entry, '');
+      }
+
+      if (loaded.length > 0) {
+        setFiles((prev) =>
+          targetOrigin === 'device'
+            ? [...loaded, ...prev.filter((f) => f.origin !== 'device')]
+            : [...loaded, ...prev],
+        );
+        const preferred = loaded.find((f) => f.name === 'code.py') ?? loaded[0];
+        setOpenTabIds((prev) =>
+          prev.includes(preferred.id) ? prev : [preferred.id, ...prev],
+        );
+        setActiveFileId(preferred.id);
+        if (editorMode === 'blocks') setEditorMode('split');
+        if (preferred.language === 'python' && autoSyncToBlocks) {
+          convertCodeStringToBlocks(preferred.content, { preserveManualCode: true });
+        }
+        appendLog(
+          'system',
+          `${loaded.length} archivos cargados desde ${folderLabel}.`,
+        );
+      }
+    } catch {
+      // cancelled
+    }
+  };
+
+  const syncConnectedBoardFiles = useCallback(async () => {
+    const client = serialRef.current;
+    if (!client || !client.isConnected()) return;
+    setIsLoadingDeviceFiles(true);
+    setConsoleCollapsed(false);
+    setConsoleTab('console');
+    try {
+      const entries = await client.listBoardFiles();
+      const sorted = [...entries].sort((a, b) => {
+        const aInSub = a.path.includes('/') ? 1 : 0;
+        const bInSub = b.path.includes('/') ? 1 : 0;
+        if (aInSub !== bInSub) return aInSub - bInSub;
+        const priority = (p: string) =>
+          p === 'code.py' ? 0 : p === 'main.py' ? 1 : p === 'boot_out.txt' ? 2 : 3;
+        const pa = priority(a.path);
+        const pb = priority(b.path);
+        if (pa !== pb) return pa - pb;
+        return a.path.localeCompare(b.path);
+      });
+
+      const loaded: WorkspaceFile[] = [];
+      for (const entry of sorted) {
+        const name = entry.path.split('/').pop() || entry.path;
+        const lower = name.toLowerCase();
+        const language: WorkspaceFile['language'] =
+          lower.endsWith('.md') || lower.endsWith('.txt') || lower.endsWith('.toml')
+            ? 'markdown'
+            : lower.endsWith('.json')
+              ? 'json'
+              : 'python';
+        const isMpy = lower.endsWith('.mpy');
+        const shouldPreload =
+          !isMpy && !entry.path.includes('/') && entry.size <= 24576;
+
+        let content = isMpy
+          ? `# Archivo binario compilado (${entry.path})`
+          : `# Selecciona este archivo para cargar su contenido desde la placa (${entry.path})`;
+        let isBinary = isMpy;
+        let needsFetch = !isMpy && !shouldPreload;
+
+        if (shouldPreload) {
+          try {
+            const res = await client.readBoardFile(entry.path);
+            content = res.content;
+            isBinary = res.isBinary;
+            needsFetch = false;
+          } catch {
+            needsFetch = true;
+          }
+        }
+
+        loaded.push({
+          id: `serial-device-${entry.path}`,
+          name,
+          path: entry.path,
+          origin: 'device',
+          language,
+          content,
+          dirty: false,
+          needsFetch,
+          isBinary,
+        });
+      }
+
+      setFiles((prev) => [
+        ...loaded,
+        ...prev.filter((f) => !f.id.startsWith('serial-device-')),
+      ]);
+
+      const preferred =
+        loaded.find((f) => f.path === 'code.py') ??
+        loaded.find((f) => f.path === 'main.py') ??
+        loaded[0];
+
+      if (preferred) {
+        setOpenTabIds((prev) =>
+          prev.includes(preferred.id) ? prev : [preferred.id, ...prev],
+        );
+        setActiveFileId(preferred.id);
+        if (
+          preferred.language === 'python' &&
+          !preferred.needsFetch &&
+          autoSyncToBlocks
+        ) {
+          convertCodeStringToBlocks(preferred.content, { preserveManualCode: true });
+        }
+      }
+
+      appendLog(
+        'system',
+        lang === 'es'
+          ? `${loaded.length} archivo(s) leídos de la placa. Ejecutando programa para mostrar prints...`
+          : `${loaded.length} file(s) read from board. Resuming program to stream prints...`,
+      );
+
+      await client.softReboot();
+      boardRunningRef.current = true;
+    } catch (err) {
+      appendLog(
+        'error',
+        err instanceof Error
+          ? err.message
+          : lang === 'es'
+            ? 'No se pudieron leer los archivos de la placa.'
+            : 'Could not read files from board.',
+      );
+    } finally {
+      setIsLoadingDeviceFiles(false);
+    }
+  }, [appendLog, autoSyncToBlocks, convertCodeStringToBlocks, lang]);
+
+  const handleSaveActiveFile = async () => {
+    if (!activeFile) return;
+    if (activeFile.origin === 'device') {
+      const dirHandle = circuitPyDirHandleRef.current;
+      if (dirHandle?.getFileHandle && !activeFile.path.includes('/')) {
+        try {
+          const fh = await dirHandle.getFileHandle(activeFile.name, { create: true });
+          const writable = await fh.createWritable();
+          await writable.write(activeFile.content);
+          await writable.close();
+          setFiles((prev) =>
+            prev.map((f) => (f.id === activeFile.id ? { ...f, dirty: false } : f)),
+          );
+          appendLog('system', `${lang === 'es' ? 'Guardado en CIRCUITPY' : 'Saved to CIRCUITPY'}: ${activeFile.name}`);
+          return;
+        } catch {
+          // fallback to Web Serial write
+        }
+      }
+
+      if (isConnected && serialRef.current) {
+        const wasRunning = boardRunningRef.current;
+        try {
+          const res = await serialRef.current.writeBoardFile(
+            activeFile.path,
+            activeFile.content,
+          );
+          if (res.saved) {
+            setFiles((prev) =>
+              prev.map((f) => (f.id === activeFile.id ? { ...f, dirty: false } : f)),
+            );
+            appendLog(
+              'system',
+              `${lang === 'es' ? 'Guardado en placa' : 'Saved on board'}: ${activeFile.path}`,
+            );
+          } else if (res.readOnly) {
+            appendLog(
+              'system',
+              lang === 'es'
+                ? 'CIRCUITPY está protegido en solo-lectura por USB. Usa "Correr" para ejecutarlo directo en la placa o "Abrir CIRCUITPY" para guardar.'
+                : 'CIRCUITPY drive is read-only over USB. Click "Run" to execute directly on board or "Open CIRCUITPY" to save.',
+            );
+          } else {
+            appendLog('error', res.error || 'Error al guardar en la placa.');
+          }
+          if (wasRunning) {
+            await serialRef.current.softReboot();
+          }
+          return;
+        } catch (err) {
+          appendLog(
+            'error',
+            err instanceof Error ? err.message : 'Error al guardar en la placa.',
+          );
+          return;
+        }
+      }
+    }
+
+    setFiles((prev) =>
+      prev.map((f) => (f.id === activeFile.id ? { ...f, dirty: false } : f)),
+    );
+    appendLog(
+      'system',
+      `${lang === 'es' ? 'Guardado' : 'Saved'}: ${activeFile.name}`,
+    );
+  };
+
+  const handleToggleConnect = async () => {
+    const client = serialRef.current;
+    if (!client) return;
+    if (isConnected) {
+      await client.disconnect();
+      return;
+    }
+    try {
+      setConnectionNotice(null);
+      setConsoleCollapsed(false);
+      setConsoleTab('console');
+      await client.connect(true);
+      await syncConnectedBoardFiles();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo conectar por Web Serial.';
+      setConnectionNotice(msg);
+      appendLog('error', msg);
+    }
+  };
+
+  const handleUploadFileToBoard = async (id: string) => {
+    const client = serialRef.current;
+    const target = files.find((f) => f.id === id);
+    if (!client || !isConnected || !target) return;
+    setConsoleCollapsed(false);
+    setConsoleTab('console');
+    try {
+      let codeToRun = target.content;
+      if (target.origin === 'device' && target.needsFetch) {
+        const res = await client.readBoardFile(target.path);
+        codeToRun = res.content;
+        setFiles((prev) =>
+          prev.map((f) =>
+            f.id === id
+              ? { ...f, content: res.content, isBinary: res.isBinary, needsFetch: false }
+              : f,
+          ),
+        );
+      }
+      boardRunningRef.current = true;
+      appendLog(
+        'system',
+        lang === 'es'
+          ? `Ejecutando ${target.name} en IdeaBoard...`
+          : `Running ${target.name} on IdeaBoard...`,
+      );
+      await client.uploadAndRunCodePy(codeToRun, 'code.py');
+    } catch (err) {
+      boardRunningRef.current = false;
+      appendLog(
+        'error',
+        err instanceof Error ? err.message : 'Error al ejecutar código en IdeaBoard.',
+      );
+    }
+  };
+
+  const handleRunOnDevice = async () => {
+    const client = serialRef.current;
+    if (!client || !isConnected) return;
+    if (editorMode === 'blocks') {
+      const code = lastGeneratedCode || activeFile?.content || '';
+      setConsoleCollapsed(false);
+      setConsoleTab('console');
+      try {
+        boardRunningRef.current = true;
+        appendLog(
+          'system',
+          lang === 'es'
+            ? 'Ejecutando bloques en IdeaBoard...'
+            : 'Running blocks on IdeaBoard...',
+        );
+        await client.uploadAndRunCodePy(code, 'code.py');
+      } catch (err) {
+        boardRunningRef.current = false;
+        appendLog(
+          'error',
+          err instanceof Error ? err.message : 'Error al ejecutar bloques en IdeaBoard.',
+        );
+      }
+      return;
+    }
+    if (activeFile) {
+      await handleUploadFileToBoard(activeFile.id);
+    }
+  };
+
+  // Simulator start/stop/reset
+  const getCodeToSimulate = useCallback(() => {
+    if (editorMode === 'blocks') {
+      return lastGeneratedCode || activeFile?.content || '';
+    }
+    if (activeFile?.language === 'python') {
+      return activeFile.content;
+    }
+    return lastGeneratedCode || files[0]?.content || '';
+  }, [editorMode, lastGeneratedCode, activeFile, files]);
+
+  const handleStartSim = useCallback(() => {
+    const freshHw = createInitialHardwareState(opponentMode, startingMode);
+    const code = getCodeToSimulate();
+    const vm = new CircuitPythonSimVM(code, freshHw);
+    vmRef.current = vm;
+    setConsoleCollapsed(false);
+    setConsoleTab('console');
+    if (vm.error) {
+      setHardware(vm.getHardwareState());
+      appendLog('error', vm.error);
+      setSimRunning(false);
+      return;
+    }
+
+    appendLog(
+      'system',
+      lang === 'es'
+        ? `Ejecutando ${activeFile?.name ?? 'código'}...`
+        : `Running ${activeFile?.name ?? 'code'}...`,
+    );
+    // Execute initial micro-step so startup prints appear immediately
+    vm.tick(0.001);
+    setHardware(vm.getHardwareState());
+    vm.drainOutputs().forEach((line) => appendLog('stdout', line));
+
+    if (vm.error) {
+      appendLog('error', vm.error);
+      setSimRunning(false);
+    } else if (vm.finished) {
+      setSimRunning(false);
+      appendLog(
+        'system',
+        lang === 'es' ? 'Ejecución finalizada.' : 'Execution finished.',
+      );
+    } else {
+      setSimRunning(true);
+    }
+  }, [opponentMode, startingMode, getCodeToSimulate, appendLog, lang, activeFile?.name]);
+
+  const handleStopSim = useCallback(() => {
+    setSimRunning(false);
+    vmRef.current = null;
+    setHardware((prev) => ({ ...prev, motor1: 0, motor2: 0 }));
+    appendLog(
+      'system',
+      lang === 'es' ? 'Simulador detenido.' : 'Simulator stopped.',
+    );
+  }, [appendLog, lang]);
+
+  const handleResetSim = useCallback(() => {
+    setSimRunning(false);
+    vmRef.current = null;
+    setHardware(createInitialHardwareState(opponentMode, startingMode));
+  }, [opponentMode, startingMode]);
+
+  // Fixed-timestep simulation loop (30 Hz)
+  useEffect(() => {
+    if (!simRunning) return;
+    const timer = window.setInterval(() => {
+      const vm = vmRef.current;
+      if (!vm) return;
+      vm.tick(1 / 30);
+      const nextHw = vm.getHardwareState();
+      setHardware(nextHw);
+
+      // Emit telemetry into Plotter/Dashboard even if script didn't print explicitly
+      const outs = vm.drainOutputs();
+      outs.forEach((line) => appendLog('stdout', line));
+
+      if (outs.length === 0 && Math.round(nextHw.elapsedSeconds * 30) % 4 === 0) {
+        setPlotHistory((prev) => [
+          ...prev.slice(-180),
+          {
+            timestampMs: Date.now(),
+            channels: {
+              dist: nextHw.ultrasonicCm > 0 ? nextHw.ultrasonicCm : 0,
+              m1: Number((nextHw.motor1 * 100).toFixed(0)),
+              m2: Number((nextHw.motor2 * 100).toFixed(0)),
+            },
+          },
+        ]);
+      }
+
+      if (vm.error) {
+        appendLog('error', vm.error);
+        setSimRunning(false);
+      } else if (vm.finished) {
+        setSimRunning(false);
+        appendLog(
+          'system',
+          lang === 'es' ? 'Ejecución finalizada.' : 'Execution finished.',
+        );
+      }
+    }, 33);
+    return () => window.clearInterval(timer);
+  }, [simRunning, appendLog, lang]);
+
+  const handleSendReplCommand = async (cmd: string) => {
+    setConsoleCollapsed(false);
+    setConsoleTab('console');
+    appendLog('repl', `>>> ${cmd}`);
+    if (isConnected && serialRef.current) {
+      try {
+        boardRunningRef.current = false;
+        await serialRef.current.sendReplCommand(cmd);
+      } catch (err) {
+        appendLog(
+          'error',
+          err instanceof Error
+            ? err.message
+            : lang === 'es'
+              ? 'Error al enviar comando al REPL.'
+              : 'Failed to send command to REPL.',
+        );
+      }
+      return;
+    }
+    // Evaluate single snippet in simulator VM if not USB-connected
+    const tempVm = new CircuitPythonSimVM(cmd, hardware);
+    tempVm.tick(0.02);
+    if (tempVm.error) {
+      appendLog('error', tempVm.error);
+    } else {
+      tempVm.drainOutputs().forEach((line) => appendLog('stdout', line));
+      setHardware(tempVm.getHardwareState());
+    }
+  };
+
+  const handleEnterRepl = async () => {
+    const client = serialRef.current;
+    if (!client || !isConnected) return;
+    setConsoleCollapsed(false);
+    setConsoleTab('console');
+    boardRunningRef.current = false;
+    try {
+      const ok = await client.enterNormalRepl();
+      appendLog(
+        ok ? 'system' : 'error',
+        ok
+          ? lang === 'es'
+            ? 'REPL interactivo listo (>>>).'
+            : 'Interactive REPL ready (>>>).'
+          : lang === 'es'
+            ? 'La placa no mostró el prompt >>>. Prueba Reiniciar (Ctrl+D) o reconecta el USB.'
+            : 'Board did not show >>> prompt. Try Reboot (Ctrl+D) or reconnect USB.',
+      );
+    } catch (err) {
+      appendLog(
+        'error',
+        err instanceof Error ? err.message : 'Error al entrar al REPL.',
+      );
+    }
+  };
+
+  const handleSoftRebootDevice = async () => {
+    const client = serialRef.current;
+    if (!client || !isConnected) return;
+    setConsoleCollapsed(false);
+    setConsoleTab('console');
+    boardRunningRef.current = true;
+    try {
+      await client.softReboot();
+      appendLog(
+        'system',
+        lang === 'es' ? 'Reinicio suave enviado (Ctrl+D).' : 'Soft reboot sent (Ctrl+D).',
+      );
+    } catch (err) {
+      appendLog(
+        'error',
+        err instanceof Error ? err.message : 'Error al reiniciar la placa.',
+      );
+    }
+  };
+
+  const handleLoadBlocklyPreset = (presetId: string) => {
+    const found = BLOCKLY_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    setCodeManuallyEdited(false);
+    setEmitOnLoad(true);
+    setPresetState(found.state);
+    setPresetVersion((v) => v + 1);
+    setActiveFileId('local-code-py');
+    if (
+      presetId === 'iss_simple' ||
+      presetId === 'iss_weather' ||
+      presetId === 'iss_textDemo' ||
+      presetId === 'iss_accelPointer'
+    ) {
+      setSimViewMode('explorer');
+    } else if (presetId.startsWith('iss_sumov2')) {
+      setSimViewMode('board');
+    } else if (presetId.startsWith('sumo') || presetId.startsWith('iss_sumo')) {
+      setSimViewMode('dojo');
+    }
+    if (editorMode === 'code') setEditorMode('split');
+    setExamplesOpen(false);
+  };
+
+  const handleNewProject = () => {
+    setCodeManuallyEdited(false);
+    setEmitOnLoad(true);
+    setPresetState({
+      blocks: {
+        languageVersion: 0,
+        blocks: [{ type: 'ib_forever', id: 'empty_forever', x: 40, y: 40 }],
+      },
+    });
+    setPresetVersion((v) => v + 1);
+    setActiveFileId('local-code-py');
+  };
+
+  const handleOpenDocSnippet = (code: string, title: string) => {
+    const docFile: WorkspaceFile = {
+      id: `doc-snippet-${Date.now()}`,
+      name: title,
+      path: `Snippets/${title}`,
+      origin: 'local',
+      language: 'python',
+      content: code,
+    };
+    setFiles((prev) => [docFile, ...prev]);
+    setOpenTabIds((prev) => [docFile.id, ...prev]);
+    setActiveFileId(docFile.id);
+    setActiveSection('workspace');
+    setEditorMode('split');
+    if (autoSyncToBlocks) {
+      convertCodeStringToBlocks(code);
+    }
+  };
+
+  const handleStopDevice = async () => {
+    const client = serialRef.current;
+    if (client && isConnected) {
+      boardRunningRef.current = false;
+      try {
+        await client.sendInterrupt();
+        appendLog('system', 'Se envió interrupción (Ctrl+C) al IdeaBoard.');
+      } catch (err) {
+        appendLog(
+          'error',
+          err instanceof Error ? err.message : 'No se pudo detener la placa.',
+        );
+      }
+    } else {
+      setSimRunning(false);
+      appendLog('system', 'Simulador detenido.');
+    }
+  };
+
+  return (
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <TopBar
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        isConnected={isConnected}
+        onToggleConnect={handleToggleConnect}
+        onSaveFile={handleSaveActiveFile}
+        onRunCode={isConnected ? handleRunOnDevice : handleStartSim}
+        onStopCode={handleStopDevice}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((d) => !d)}
+        lang={lang}
+        onToggleLang={() => setLang((l) => (l === 'es' ? 'en' : 'es'))}
+      />
+
+      {connectionNotice && (
+        <div
+          role="status"
+          className="shrink-0 px-6 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 dark:bg-amber-950/60 dark:border-amber-900 dark:text-amber-200 flex items-center justify-between gap-4 text-xs"
+        >
+          <span>{connectionNotice}</span>
+          <button
+            type="button"
+            onClick={() => setConnectionNotice(null)}
+            className="font-semibold underline hover:no-underline shrink-0"
+          >
+            {lang === 'es' ? 'Cerrar' : 'Dismiss'}
+          </button>
+        </div>
+      )}
+
+      {activeSection === 'workspace' && (
+        <div className="flex-1 flex flex-col min-h-0">
+          {/* Unified Workspace Toolbar */}
+          <div className="relative z-30 min-h-12 shrink-0 px-4 py-1.5 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-pressed={showExplorer}
+                onClick={() => setShowExplorer((v) => !v)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  showExplorer
+                    ? 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                    : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <FolderTree className="w-3.5 h-3.5" />
+                <span>{t.showExplorer}</span>
+              </button>
+
+              {/* Mode Switcher: Blocks | Split | Code */}
+              <div
+                role="group"
+                aria-label="Editor Mode"
+                className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800"
+              >
+                {(['blocks', 'split', 'code'] as EditorMode[]).map((mode) => {
+                  const label =
+                    mode === 'blocks'
+                      ? t.modeBlocks
+                      : mode === 'split'
+                        ? t.modeSplit
+                        : t.modeCode;
+                  const active = editorMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setEditorMode(mode)}
+                      className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-slate-100'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleNewProject}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t.newProject}</span>
+              </button>
+
+              {/* Examples Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-expanded={examplesOpen}
+                  onClick={() => setExamplesOpen((v) => !v)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  <span>{t.examples}</span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
+
+                {examplesOpen && (
+                  <div className="absolute left-0 mt-1.5 w-96 max-h-[70vh] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900 z-50 p-1.5">
+                    <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 mb-1">
+                      {lang === 'es'
+                        ? `Biblioteca de Ejemplos Sumobot CENFOTEC (${BLOCKLY_PRESETS.length})`
+                        : `CENFOTEC Sumobot Examples Library (${BLOCKLY_PRESETS.length})`}
+                    </div>
+                    {BLOCKLY_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleLoadBlocklyPreset(preset.id)}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {lang === 'es' ? preset.titleEs : preset.titleEn}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          {lang === 'es' ? preset.summaryEs : preset.summaryEn}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {isConnected && (
+                <button
+                  type="button"
+                  onClick={handleRunOnDevice}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 transition-colors whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>{t.runDevice}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                aria-pressed={showSimulator}
+                onClick={() => setShowSimulator((v) => !v)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  showSimulator
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Cpu className="w-3.5 h-3.5" />
+                <span>{t.showSim}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Main Workbench Body: Explorer (left) | Blocks/Code + Console (center) | Simulator (right) */}
+          <div className="flex-1 flex min-h-0 overflow-hidden">
+            {/* Left Sidebar: IdeaCode File Explorer */}
+            {showExplorer && (
+              <div className="w-56 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col min-h-0">
+                <FileExplorerPanel
+                  files={files}
+                  activeFileId={activeFileId}
+                  isConnected={isConnected}
+                  isLoadingDeviceFiles={isLoadingDeviceFiles}
+                  onRefreshDeviceFiles={() => void syncConnectedBoardFiles()}
+                  onSelectFile={(id) => void handleOpenFile(id)}
+                  onCreateFile={handleCreateFile}
+                  onRenameFile={handleRenameFile}
+                  onDeleteFile={handleDeleteFile}
+                  onDownloadFile={handleDownloadFile}
+                  onUploadFileToBoard={handleUploadFileToBoard}
+                  onImportFiles={handleImportFiles}
+                  onOpenLocalFolder={handleOpenLocalFolder}
+                  onConnectDevice={handleToggleConnect}
+                  lang={lang}
+                />
+              </div>
+            )}
+
+            {/* Center Editor + Bottom Console/Plotter */}
+            <div className="flex-1 flex flex-col min-w-0 min-h-0">
+              <div className="flex-1 flex min-h-0 overflow-hidden">
+                {(editorMode === 'blocks' || editorMode === 'split') && (
+                  <div
+                    className={`${
+                      editorMode === 'split'
+                        ? 'w-[52%] border-r border-slate-200 dark:border-slate-800'
+                        : 'w-full'
+                    } h-full min-h-0`}
+                  >
+                    <BlocklyCanvas
+                      lang={lang}
+                      darkMode={darkMode}
+                      presetState={presetState}
+                      presetVersion={presetVersion}
+                      emitOnLoad={emitOnLoad}
+                      onCodeGenerated={handleBlocklyCodeGenerated}
+                    />
+                  </div>
+                )}
+
+                {(editorMode === 'split' || editorMode === 'code') && (
+                  <div
+                    className={`${
+                      editorMode === 'split' ? 'w-[48%]' : 'w-full'
+                    } h-full min-h-0`}
+                  >
+                    <PythonCodeEditor
+                      files={openTabs.length > 0 ? openTabs : [files[0]]}
+                      activeFileId={activeFileId}
+                      onSelectFile={(id) => void handleOpenFile(id)}
+                      onCloseFile={handleCloseTab}
+                      onChangeContent={handleChangeFileContent}
+                      onSaveFile={handleSaveActiveFile}
+                      onRunCode={isConnected ? handleRunOnDevice : handleStartSim}
+                      isSplitMode={editorMode === 'split'}
+                      codeManuallyEdited={codeManuallyEdited}
+                      onResyncFromBlocks={handleResyncFromBlocks}
+                      onConvertToBlocks={handleConvertActiveFileToBlocks}
+                      autoSyncToBlocks={autoSyncToBlocks}
+                      onToggleAutoSyncToBlocks={() =>
+                        setAutoSyncToBlocks((v) => !v)
+                      }
+                      lang={lang}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <ConsolePlotterPanel
+                logs={logs}
+                plotHistory={plotHistory}
+                onClear={() => {
+                  setLogs([]);
+                  setPlotHistory([]);
+                }}
+                onSendReplCommand={handleSendReplCommand}
+                isConnected={isConnected}
+                inRepl={inRepl}
+                onEnterRepl={() => void handleEnterRepl()}
+                onSoftReboot={() => void handleSoftRebootDevice()}
+                activeTab={consoleTab}
+                onChangeActiveTab={setConsoleTab}
+                collapsed={consoleCollapsed}
+                onChangeCollapsed={setConsoleCollapsed}
+                lang={lang}
+                darkMode={darkMode}
+              />
+            </div>
+
+            {/* Right Sidebar: Sumobot Dojo & IdeaBoard Simulator */}
+            {showSimulator && (
+              <aside className="w-[292px] shrink-0 border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col min-h-0">
+                <div className="h-9 shrink-0 px-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      {t.tabSimulator}
+                    </span>
+                    <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                      Sumobot · IdeaBoard
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSimulator(false)}
+                    title={t.hideSim}
+                    aria-label={t.hideSim}
+                    className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <SimulatorPanel
+                  hardware={hardware}
+                  simRunning={simRunning}
+                  opponentMode={opponentMode}
+                  startingMode={startingMode}
+                  viewMode={simViewMode}
+                  onChangeViewMode={setSimViewMode}
+                  onStartSim={handleStartSim}
+                  onStopSim={handleStopSim}
+                  onResetSim={handleResetSim}
+                  onChangeOpponentMode={(m) => {
+                    setOpponentMode(m);
+                    vmRef.current?.setOpponentMode(m);
+                    setHardware((prev) => ({
+                      ...prev,
+                      opponent: {
+                        ...prev.opponent,
+                        active: m !== 'none',
+                        mode: m,
+                      },
+                    }));
+                  }}
+                  onChangeStartingMode={(m) => {
+                    setStartingMode(m);
+                    setHardware(createInitialHardwareState(opponentMode, m));
+                  }}
+                  onBootPressChange={(pressed) => {
+                    vmRef.current?.setBootPressed(pressed);
+                    setHardware((prev) => ({ ...prev, bootPressed: pressed }));
+                  }}
+                  onExplorerButtonChange={(idx, pressed) => {
+                    vmRef.current?.setExplorerButton(idx, pressed);
+                    setHardware((prev) => {
+                      const nextBtns = [...prev.explorer.buttons] as [boolean, boolean, boolean];
+                      nextBtns[idx] = pressed;
+                      return {
+                        ...prev,
+                        explorer: { ...prev.explorer, buttons: nextBtns },
+                      };
+                    });
+                  }}
+                  onExplorerSensorChange={(key, val) => {
+                    vmRef.current?.setExplorerSensor(key, val);
+                    setHardware((prev) => ({
+                      ...prev,
+                      explorer: { ...prev.explorer, [key]: val },
+                    }));
+                  }}
+                  onAccelChange={(axis, val) => {
+                    vmRef.current?.setAccelAxis(axis, val);
+                    setHardware((prev) => {
+                      const next = [...prev.accel] as [number, number, number];
+                      next[axis] = val;
+                      return { ...prev, accel: next };
+                    });
+                  }}
+                  onGyroChange={(axis, val) => {
+                    vmRef.current?.setGyroAxis(axis, val);
+                    setHardware((prev) => {
+                      const next = [...prev.gyro] as [number, number, number];
+                      next[axis] = val;
+                      return { ...prev, gyro: next };
+                    });
+                  }}
+                  onSumoV2IrChange={(idx, val) => {
+                    vmRef.current?.setSumoV2Ir(idx, val);
+                    setHardware((prev) => {
+                      const next = [...prev.sumov2.ir] as [number, number, number, number];
+                      next[idx] = val;
+                      return { ...prev, sumov2: { ...prev.sumov2, ir: next } };
+                    });
+                  }}
+                  onSumoV2ColorChange={(changedIdx, val) => {
+                    vmRef.current?.setSumoV2Color(changedIdx, val);
+                    setHardware((prev) => {
+                      const clamped = Math.max(0, Math.min(1, val));
+                      const cur = [...prev.sumov2.color] as [number, number, number];
+                      const others = ([0, 1, 2] as const).filter((i) => i !== changedIdx);
+                      const rest = cur[others[0]] + cur[others[1]];
+                      const rem = 1 - clamped;
+                      cur[changedIdx] = clamped;
+                      if (rest > 0) {
+                        cur[others[0]] = rem * (cur[others[0]] / rest);
+                        cur[others[1]] = rem * (cur[others[1]] / rest);
+                      } else {
+                        cur[others[0]] = rem / 2;
+                        cur[others[1]] = rem / 2;
+                      }
+                      return { ...prev, sumov2: { ...prev.sumov2, color: cur } };
+                    });
+                  }}
+                  onSumoV2DetectorChange={(val) => {
+                    vmRef.current?.setSumoV2Detector(val);
+                    setHardware((prev) => ({
+                      ...prev,
+                      sumov2: { ...prev.sumov2, detector: val },
+                    }));
+                  }}
+                  lang={lang}
+                />
+              </aside>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeSection === 'sensors' && (
+        <SumobotSensorsView
+          lang={lang}
+          darkMode={darkMode}
+          isWorkspaceSerialConnected={isConnected}
+          onReleaseWorkspaceSerial={async () => {
+            if (isConnected) {
+              await handleToggleConnect();
+            }
+          }}
+        />
+      )}
+
+      {activeSection === 'rover' && (
+        <RoverBleView
+          lang={lang}
+          darkMode={darkMode}
+          isWorkspaceSerialConnected={isConnected}
+          onReleaseWorkspaceSerial={async () => {
+            if (isConnected) {
+              await handleToggleConnect();
+            }
+          }}
+        />
+      )}
+
+      {activeSection === 'docs' && (
+        <DocumentsView lang={lang} onOpenSnippetInEditor={handleOpenDocSnippet} />
+      )}
+    </div>
+  );
+}
