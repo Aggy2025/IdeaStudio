@@ -34,6 +34,7 @@ import { DocumentsView } from './components/DocsAndFirmwareViews';
 import { FileExplorerPanel } from './components/FileExplorerPanel';
 import { PythonCodeEditor } from './components/PythonCodeEditor';
 import { RoverBleView } from './components/RoverBleView';
+import { KnnImuLabView } from './components/KnnImuLabView';
 import { SimulatorPanel, type SimViewMode } from './components/SimulatorPanel';
 import { SumobotSensorsView } from './components/SumobotSensorsView';
 import { TopBar, type AppSection } from './components/TopBar';
@@ -1536,6 +1537,20 @@ export default function App() {
               await handleToggleConnect();
             }
           }}
+        />
+      )}
+
+      {activeSection === 'knn' && (
+        <KnnImuLabView
+          lang={lang}
+          darkMode={darkMode}
+          isWorkspaceSerialConnected={isConnected}
+          onReleaseWorkspaceSerial={async () => {
+            if (isConnected) {
+              await handleToggleConnect();
+            }
+          }}
+          onOpenSnippetInEditor={handleOpenDocSnippet}
         />
       )}
 

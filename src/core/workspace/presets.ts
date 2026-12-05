@@ -2963,6 +2963,7 @@ export const UI_COPY: Record<
     navDashboard: string;
     navSensors: string;
     navRover: string;
+    navKnn: string;
     navDocs: string;
     connectDevice: string;
     disconnectDevice: string;
@@ -3028,6 +3029,7 @@ export const UI_COPY: Record<
     navDashboard: 'Tablero',
     navSensors: 'Sensores',
     navRover: 'Calibración de PDI',
+    navKnn: 'KNN + IMU',
     navDocs: 'Documentación',
     connectDevice: 'Conectar Placa',
     disconnectDevice: 'Desconectar',
@@ -3092,6 +3094,7 @@ export const UI_COPY: Record<
     navDashboard: 'Dashboard',
     navSensors: 'Sensors',
     navRover: 'PDI Calibration',
+    navKnn: 'KNN + IMU',
     navDocs: 'Documents',
     connectDevice: 'Connect Device',
     disconnectDevice: 'Disconnect',

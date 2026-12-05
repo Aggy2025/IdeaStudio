@@ -3,7 +3,7 @@ import { Bot, Cpu, Github, Moon, Play, Save, Square, Sun, Usb } from 'lucide-rea
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 import { getCopy } from '../core/workspace/presets';
 
-export type AppSection = 'workspace' | 'sensors' | 'rover' | 'docs';
+export type AppSection = 'workspace' | 'sensors' | 'rover' | 'knn' | 'docs';
 
 interface TopBarProps {
   activeSection: AppSection;
@@ -37,6 +37,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     { id: 'workspace', label: t.navWorkspace },
     { id: 'sensors', label: t.navSensors },
     { id: 'rover', label: t.navRover },
+    { id: 'knn', label: t.navKnn },
     { id: 'docs', label: t.navDocs },
   ];
 
