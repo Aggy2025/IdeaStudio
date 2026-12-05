@@ -1,6 +1,6 @@
 # IdeaStudio — IdeaCode & IdeaScratch para Sumobot CENFOTEC
 
-**Sitio web en vivo (GitHub Pages):** https://aggy2025.github.io/ideastudio/
+**Sitio web en vivo (GitHub Pages):** https://aggy2025.github.io/IdeaStudio/
 
 **IdeaStudio** es una plataforma web educativa todo-en-uno para programar, simular y calibrar robots **SumoBot (V1 y V2)** e **IdeaSense Explorer** basados en la placa **IdeaBoard (CircuitPython)**, directamente desde el navegador y sin instalaciones locales.
 
