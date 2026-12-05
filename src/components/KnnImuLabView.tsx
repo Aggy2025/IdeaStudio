@@ -706,13 +706,13 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
           <div className="space-y-1 max-w-2xl">
             <h1 className="text-lg md:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {isEs
-                ? 'KNN: Reconocimiento de Patrones mediante Ejemplos con IMU'
-                : 'KNN: Pattern Recognition from IMU Examples'}
+                ? 'Entrenador de IA: Reconocimiento de Movimientos con Ejemplos'
+                : 'AI Motion Trainer: Teach Your Robot with Examples'}
             </h1>
             <p className="text-xs md:text-sm text-slate-600 dark:text-slate-400">
               {isEs
-                ? 'Laboratorio interactivo de aprendizaje supervisado: compara lecturas del acelerómetro y giroscopio contra ejemplos guardados para identificar el movimiento del robot.'
-                : 'Interactive supervised learning lab: compare accelerometer and gyroscope readings against stored examples to identify robot motion.'}
+                ? 'Enséñale al robot a identificar si está en reposo, avanzando, girando, vibrando o recibiendo un golpe comparando su sensor de movimiento (IMU) con ejemplos guardados (algoritmo KNN).'
+                : 'Teach your robot to recognize rest, driving, turning, vibration, or impacts by comparing its motion sensor (IMU) against stored examples (KNN algorithm).'}
             </p>
           </div>
 
