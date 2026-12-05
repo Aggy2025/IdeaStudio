@@ -387,7 +387,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
               htmlFor="starting-mode-select"
               className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap"
             >
-              {lang === 'es' ? 'Salida Shikiri' : 'Start Style'}
+              {lang === 'es' ? 'Salida' : 'Start Style'}
             </label>
             <select
               id="starting-mode-select"

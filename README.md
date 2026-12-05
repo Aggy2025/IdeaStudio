@@ -24,7 +24,7 @@ En robótica educativa, los estudiantes suelen alternar entre editores de códig
   - Editor CircuitPython con resaltado, snippets rápidos y conversión bidireccional bloques ↔ código.
   - **Explorador de archivos** con ejemplos organizados listos para abrir (basados en el repositorio oficial de CENFOTEC: `Sumobot`, `Sensores`, `Motores_y_LED`, `Control_Avanzado`, `IdeaSense_Explorer` y `Sumobot_v2`), proyectos locales y acceso directo a la unidad `CIRCUITPY`.
   - Consola **REPL** interactiva y **Graficador serial** en tiempo real.
-  - Simulador físico del Dojo con selección de oponente (`Sin oponente`, `Estático`, `Patrulla`, `Agresivo`) y salidas Shikiri (`De frente`, `De lado`, `De espaldas`).
+  - Simulador físico del Dojo con selección de oponente (`Sin oponente`, `Estático`, `Patrulla`, `Agresivo`) y salidas de competencia (`De frente`, `De lado`, `De espaldas`).
 
 - **Sensores**
   - Lectura y diagnóstico en vivo por USB de los sensores conectados al Sumobot (infrarrojos, distancia ultrasónica, color/detector y telemetría).
@@ -46,30 +46,6 @@ En robótica educativa, los estudiantes suelen alternar entre editores de códig
 
 - **Programación por bloques, Python, ejemplos, simulador del Dojo, calibración simulada y laboratorio KNN simulado:** funcionan en cualquier navegador moderno (escritorio o móvil).
 - **Conexión física por USB (Web Serial) y apertura directa de la unidad `CIRCUITPY`:** requieren **Google Chrome** o **Microsoft Edge** en computadora de escritorio sobre HTTPS (como en GitHub Pages).
-
----
-
-## Desarrollo local y despliegue
-
-### Ejecutar en local
-```bash
-npm install --legacy-peer-deps
-npm run dev
-```
-
-### Compilar versión de producción
-```bash
-npm run build
-npm run lint
-```
-
-### Pruebas unitarias
-```bash
-npx tsx --test src/core/**/*.test.ts
-```
-
-### Despliegue en GitHub Pages
-El repositorio incluye el workflow [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml), que compila automáticamente el proyecto con Vite (`base: './'`) y publica la carpeta `dist/` en GitHub Pages cada vez que se realiza un `push` a `main` o `master` (o de forma manual desde **Actions → Deploy IdeaStudio to GitHub Pages → Run workflow**).
 
 ---
 
