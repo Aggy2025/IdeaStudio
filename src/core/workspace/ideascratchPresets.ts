@@ -215,8 +215,8 @@ export const IDEASCRATCH_PRESETS: BlocklyPreset[] = [
     id: "iss_analogIn",
     titleEs: "IdeaBoard: Lectura Analógica (ADC)",
     titleEn: "IdeaBoard: Analog Input Read",
-    summaryEs: "Mide el voltaje analógico de 16 bits en un pin ADC del IdeaBoard.",
-    summaryEn: "Reads 16-bit analog ADC values from an IdeaBoard input pin.",
+    summaryEs: "Mide el nivel analógico (de 0 a 65535) en un pin del IdeaBoard.",
+    summaryEn: "Reads analog values (0 to 65535) from an IdeaBoard input pin.",
     state: {
       xml: "<xml xmlns=\"https://developers.google.com/blockly/xml\">\n  <variables>\n    <variable id=\"ainVar\">myAnalog</variable>\n  </variables>\n  <block type=\"ib_analog_in_setup\" x=\"20\" y=\"20\">\n    <field name=\"PIN_VAR\" id=\"ainVar\">myAnalog</field>\n    <field name=\"PIN\">board.IO33</field>\n    <next>\n      <block type=\"controls_forever\">\n        <statement name=\"DO\">\n          <block type=\"text_print\">\n            <value name=\"TEXT\">\n              <block type=\"ib_analog_in_read\">\n                <field name=\"PIN_VAR\" id=\"ainVar\">myAnalog</field>\n              </block>\n            </value>\n            <next>\n              <block type=\"time_sleep\">\n                <value name=\"SECONDS\">\n                  <block type=\"math_number\"><field name=\"NUM\">0.5</field></block>\n                </value>\n              </block>\n            </next>\n          </block>\n        </statement>\n      </block>\n    </next>\n  </block>\n</xml>",
     },

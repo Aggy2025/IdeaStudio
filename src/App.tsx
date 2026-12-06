@@ -9,6 +9,10 @@ import {
 } from 'lucide-react';
 import { convertPythonToBlocklyState } from './core/blockly/pythonToBlocks';
 import type { LangCode } from './core/blockly/sumobotBlocks';
+import {
+  checkReplSnippetError,
+  explainFriendlyError,
+} from './core/pedagogy/learningHelpers';
 import { parsePlotterLine } from './core/serial/plotterParser';
 import { WebSerialCircuitPythonClient } from './core/serial/webSerialClient';
 import {
@@ -33,10 +37,13 @@ import {
 import { DocumentsView } from './components/DocsAndFirmwareViews';
 import { FileExplorerPanel } from './components/FileExplorerPanel';
 import { PythonCodeEditor } from './components/PythonCodeEditor';
+import { QuickStartModal } from './components/QuickStartModal';
 import { RoverBleView } from './components/RoverBleView';
 import { KnnImuLabView } from './components/KnnImuLabView';
 import { SimulatorPanel, type SimViewMode } from './components/SimulatorPanel';
 import { SumobotSensorsView } from './components/SumobotSensorsView';
+import { SumoIaView } from './components/SumoIaView';
+import { SumoWebView } from './components/SumoWebView';
 import { TopBar, type AppSection } from './components/TopBar';
 
 type EditorMode = 'blocks' | 'split' | 'code';
@@ -51,6 +58,8 @@ export default function App() {
   const [showExplorer, setShowExplorer] = useState(true);
   const [showSimulator, setShowSimulator] = useState(true);
   const [examplesOpen, setExamplesOpen] = useState(false);
+  const [beginnerMode, setBeginnerMode] = useState(false);
+  const [quickStartOpen, setQuickStartOpen] = useState(false);
 
   // Files state (localStorage persisted for local workspace; real board files load on USB connect)
   const [files, setFiles] = useState<WorkspaceFile[]>(() => {
@@ -1001,6 +1010,11 @@ export default function App() {
       return;
     }
     // Evaluate single snippet in simulator VM if not USB-connected
+    const snippetError = checkReplSnippetError(cmd);
+    if (snippetError) {
+      appendLog('error', snippetError);
+      return;
+    }
     const tempVm = new CircuitPythonSimVM(cmd, hardware);
     tempVm.tick(0.02);
     if (tempVm.error) {
@@ -1146,33 +1160,100 @@ export default function App() {
         onToggleDarkMode={() => setDarkMode((d) => !d)}
         lang={lang}
         onToggleLang={() => setLang((l) => (l === 'es' ? 'en' : 'es'))}
+        onOpenGuide={() => setQuickStartOpen(true)}
       />
 
-      {connectionNotice && (
-        <div
-          role="status"
-          className="shrink-0 px-6 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 dark:bg-amber-950/60 dark:border-amber-900 dark:text-amber-200 flex items-center justify-between gap-4 text-xs"
-        >
-          <span>{connectionNotice}</span>
-          <button
-            type="button"
-            onClick={() => setConnectionNotice(null)}
-            className="font-semibold underline hover:no-underline shrink-0"
+      {connectionNotice && (() => {
+        const friendly = explainFriendlyError(connectionNotice, lang);
+        return (
+          <div
+            role="status"
+            className="shrink-0 px-6 py-2.5 bg-amber-50 border-b border-amber-200 text-amber-900 dark:bg-amber-950/60 dark:border-amber-900 dark:text-amber-200 flex items-start justify-between gap-4 text-xs"
           >
-            {lang === 'es' ? 'Cerrar' : 'Dismiss'}
-          </button>
-        </div>
-      )}
+            <div className="space-y-0.5">
+              <div className="font-semibold">
+                {friendly ? friendly.title : connectionNotice}
+              </div>
+              {friendly ? (
+                <div className="text-[11px] opacity-90">{friendly.hint}</div>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => setConnectionNotice(null)}
+              className="font-semibold underline hover:no-underline shrink-0"
+            >
+              {lang === 'es' ? 'Cerrar' : 'Dismiss'}
+            </button>
+          </div>
+        );
+      })()}
 
       {activeSection === 'workspace' && (
         <div className="flex-1 flex flex-col min-h-0">
           {/* Unified Workspace Toolbar */}
           <div className="relative z-30 min-h-12 shrink-0 px-4 py-1.5 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 shrink-0">
+              {/* Profile Switcher: Básico (solo bloques + simulador) | Completo */}
+              <div
+                role="group"
+                aria-label={lang === 'es' ? 'Nivel de vista' : 'View level'}
+                className="flex items-center gap-1 p-1 rounded-lg bg-sky-50 border border-sky-200/80 dark:bg-sky-950/40 dark:border-sky-900"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBeginnerMode(true);
+                    setShowExplorer(false);
+                    setEditorMode('blocks');
+                    setConsoleCollapsed(true);
+                    setShowSimulator(true);
+                  }}
+                  title={
+                    lang === 'es'
+                      ? 'Muestra solo Bloques + Simulador (ideal para empezar)'
+                      : 'Show only Blocks + Simulator (ideal for beginners)'
+                  }
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                    beginnerMode
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'text-sky-800 hover:bg-sky-100/70 dark:text-sky-300 dark:hover:bg-sky-900/50'
+                  }`}
+                >
+                  {lang === 'es' ? 'Básico' : 'Basic'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBeginnerMode(false);
+                    setShowExplorer(true);
+                    setEditorMode('split');
+                    setConsoleCollapsed(false);
+                    setShowSimulator(true);
+                  }}
+                  title={
+                    lang === 'es'
+                      ? 'Muestra Bloques, Código Python, Explorador, Consola y Simulador'
+                      : 'Show Blocks, Python Code, Explorer, Console, and Simulator'
+                  }
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                    !beginnerMode
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                      : 'text-sky-800 hover:bg-sky-100/70 dark:text-sky-300 dark:hover:bg-sky-900/50'
+                  }`}
+                >
+                  {lang === 'es' ? 'Completo' : 'Full'}
+                </button>
+              </div>
+
               <button
                 type="button"
                 aria-pressed={showExplorer}
-                onClick={() => setShowExplorer((v) => !v)}
+                onClick={() => {
+                  const next = !showExplorer;
+                  setShowExplorer(next);
+                  if (next) setBeginnerMode(false);
+                }}
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
                   showExplorer
                     ? 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
@@ -1201,7 +1282,10 @@ export default function App() {
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => setEditorMode(mode)}
+                      onClick={() => {
+                        setEditorMode(mode);
+                        if (mode !== 'blocks') setBeginnerMode(false);
+                      }}
                       className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                         active
                           ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-slate-100'
@@ -1554,9 +1638,52 @@ export default function App() {
         />
       )}
 
+      {activeSection === 'sumoia' && (
+        <SumoIaView
+          lang={lang}
+          darkMode={darkMode}
+          isWorkspaceSerialConnected={isConnected}
+          onReleaseWorkspaceSerial={async () => {
+            if (isConnected) {
+              await handleToggleConnect();
+            }
+          }}
+          onOpenSnippetInEditor={handleOpenDocSnippet}
+        />
+      )}
+
+      {activeSection === 'sumoweb' && (
+        <SumoWebView
+          lang={lang}
+          darkMode={darkMode}
+          isWorkspaceSerialConnected={isConnected}
+          onReleaseWorkspaceSerial={async () => {
+            if (isConnected) {
+              await handleToggleConnect();
+            }
+          }}
+          onOpenSnippetInEditor={handleOpenDocSnippet}
+        />
+      )}
+
       {activeSection === 'docs' && (
         <DocumentsView lang={lang} onOpenSnippetInEditor={handleOpenDocSnippet} />
       )}
+
+      <QuickStartModal
+        open={quickStartOpen}
+        onClose={() => setQuickStartOpen(false)}
+        onActivateBasicMode={() => {
+          setActiveSection('workspace');
+          setBeginnerMode(true);
+          setShowExplorer(false);
+          setEditorMode('blocks');
+          setConsoleCollapsed(true);
+          setShowSimulator(true);
+        }}
+        onOpenAiTrainer={() => setActiveSection('knn')}
+        lang={lang}
+      />
     </div>
   );
 }

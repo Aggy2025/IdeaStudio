@@ -36,6 +36,7 @@ import {
   type SumobotVersion,
 } from '../core/sensors/sumobotSensorsProtocol';
 import { getSafeSerialSignals } from '../core/serial/webSerialClient';
+import { HelpTip } from './HelpTip';
 
 interface SerialPortEventsLike {
   readable: ReadableStream<Uint8Array> | null;
@@ -1294,7 +1295,18 @@ export const SumobotSensorsView: React.FC<SumobotSensorsViewProps> = ({
 
           {/* Threshold controls */}
           <div className="mt-2.5 flex items-center gap-2 text-xs">
-            <span className="text-slate-500 dark:text-slate-400 shrink-0">Umbral IR</span>
+            <span className="text-slate-500 dark:text-slate-400 shrink-0 inline-flex items-center gap-1">
+              <span>Umbral IR</span>
+              <HelpTip
+                align="left"
+                title={lang === 'es' ? '¿Para qué sirve el Umbral IR?' : 'What is the IR Threshold?'}
+                body={
+                  lang === 'es'
+                    ? 'Es el límite que separa el piso negro del borde blanco. Si ves que el piso negro activa el blanco por error, mueve este control.'
+                    : 'Sets the cutoff between black floor and white border. Adjust this slider if the floor triggers white detection.'
+                }
+              />
+            </span>
             <input
               type="range"
               min={0}
@@ -1330,8 +1342,17 @@ export const SumobotSensorsView: React.FC<SumobotSensorsViewProps> = ({
         <section className="flex flex-col gap-3 min-h-0">
           {/* Ultrasonic */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Ultrasónico
+            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1 inline-flex items-center gap-1">
+              <span>{lang === 'es' ? 'Ultrasónico' : 'Ultrasonic'}</span>
+              <HelpTip
+                align="left"
+                title={lang === 'es' ? 'Sensor Ultrasónico (HC-SR04)' : 'Ultrasonic Sensor (HC-SR04)'}
+                body={
+                  lang === 'es'
+                    ? 'Mide en centímetros la distancia al objeto o rival que tiene justo enfrente usando sonido.'
+                    : 'Measures the distance in centimeters to an obstacle or opponent directly in front.'
+                }
+              />
             </h2>
             <div className="text-3xl font-bold font-mono tabular-nums leading-tight">
               {validDist ? sample!.d.toFixed(1) : '—'}{' '}
@@ -1344,8 +1365,17 @@ export const SumobotSensorsView: React.FC<SumobotSensorsViewProps> = ({
 
           {/* IMU */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              IMU · LSM6DS3TR-C
+            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 inline-flex items-center gap-1">
+              <span>IMU · LSM6DS3TR-C</span>
+              <HelpTip
+                align="left"
+                title={lang === 'es' ? 'Sensor de Movimiento (IMU)' : 'Motion Sensor (IMU)'}
+                body={
+                  lang === 'es'
+                    ? 'Detecta hacia dónde se inclina, acelera o gira el robot (acelerómetro + giroscopio).'
+                    : 'Detects tilt, acceleration, and turning speed (accelerometer + gyroscope).'
+                }
+              />
             </h2>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-1">
               Aceleración (m/s²)

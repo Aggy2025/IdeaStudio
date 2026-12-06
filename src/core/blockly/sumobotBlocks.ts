@@ -2470,7 +2470,7 @@ export function registerSumobotBlocks(lang: LangCode = 'es'): void {
     init() {
       this.appendValueInput('THRESHOLD')
         .setCheck('Number')
-        .appendField(currentBlockLang === 'es' ? 'estado IR 4-bit (0-15) umbral <' : '4-bit IR status (0-15) <');
+        .appendField(currentBlockLang === 'es' ? 'estado sensores IR (0-15) umbral <' : 'IR sensors state (0-15) <');
       this.setInputsInline(true);
       this.setOutput(true, 'Number');
       this.setColour(30);

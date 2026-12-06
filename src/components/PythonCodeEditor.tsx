@@ -30,7 +30,7 @@ const SNIPPETS = [
     code: '\nfrom hcsr04 import HCSR04\nsonar = HCSR04(board.IO25, board.IO26)\ndist = sonar.dist_cm()\n',
   },
   {
-    label: '+ IR 4-Bit',
+    label: '+ Sensores IR',
     code: '\nsen1 = ib.AnalogIn(board.IO36)\nsen2 = ib.AnalogIn(board.IO39)\nsen3 = ib.AnalogIn(board.IO34)\nsen4 = ib.AnalogIn(board.IO35)\n',
   },
 ];

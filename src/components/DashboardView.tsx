@@ -99,10 +99,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <div className="p-4 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {lang === 'es' ? 'Estado IR 4-Bit' : '4-Bit IR Mask'}
+              {lang === 'es' ? 'Sensores de Piso (IR)' : 'Floor Sensors (IR)'}
             </div>
-            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              0b{hardware.irBitmask.toString(2).padStart(4, '0')}
+            <div className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+              {(() => {
+                const whiteCount = hardware.irSensors.filter((s) => s.onWhite).length;
+                return whiteCount > 0
+                  ? lang === 'es'
+                    ? `${whiteCount} de 4 en blanco`
+                    : `${whiteCount} of 4 white`
+                  : lang === 'es'
+                    ? 'Piso negro'
+                    : 'Black floor';
+              })()}
             </div>
             <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {hardware.irBitmask > 0

@@ -2430,9 +2430,9 @@ ib.pixel = (0, 0, 0)`,
         headingEs: 'Lecturas Analógicas de Alta Precisión y map_range',
         headingEn: 'High-Resolution Analog In & map_range Helper',
         bodyEs:
-          'Los pines analógicos devuelven enteros de 16 bits sin signo (0 a 65535). La función `ib.map_range()` reescala linealmente los valores a cualquier rango objetivo.',
+          'Los pines analógicos devuelven números de 0 a 65535. La función `ib.map_range()` convierte ese rango fácilmente a cualquier escala que necesites (por ejemplo, de 0 a 100%).',
         bodyEn:
-          'Analog pins return raw 16-bit unsigned integers (0 to 65535). The built-in helper `ib.map_range()` rescales them to any engineering range.',
+          'Analog pins return numbers from 0 to 65535. The built-in helper `ib.map_range()` rescales them to any target range you need (such as 0 to 100%).',
         code: `import board
 from ideaboard import IdeaBoard
 
@@ -2519,42 +2519,42 @@ ib.motor_2.throttle = 0.8`,
   },
   {
     id: 'estrategias',
-    titleEs: '04. Estrategias de Combate y Matriz 4-Bit de Borde',
-    titleEn: '04. Combat Strategies & 4-Bit IR Edge Matrix',
-    subtitleEs: 'Conversión binaria de 4 sensores IR a números de 0 a 15 para respuestas de evasión de borde a 50 Hz.',
-    subtitleEn: 'Binary encoding of 4 IR sensors into 0–15 masks for deterministic edge recovery at 50 Hz.',
+    titleEs: '04. Estrategias de Combate y Sensores de Borde',
+    titleEn: '04. Combat Strategies & Edge Sensors',
+    subtitleEs: 'Cómo usar los 4 sensores de piso (adelante y atrás) para no salirse del Dojo y reaccionar rápido.',
+    subtitleEn: 'How to use the 4 floor sensors (front and back) to stay inside the Dojo and react quickly.',
     sections: [
       {
-        headingEs: 'Lógica Binaria y Mapeo Bit a Bit',
-        headingEn: 'Binary Logic & Bit-by-Bit Encoding',
+        headingEs: 'Lectura de las 4 Esquinas y Reacción',
+        headingEn: 'Reading the 4 Corners & Robot Reaction',
         bodyEs:
-          'Los 4 sensores infrarrojos reflectivos se montan en las 4 esquinas del chasis. Cuando el sensor pasa sobre el anillo blanco reflectivo, la lectura ADC cae por debajo del umbral crítico (ej. 12000). Convertimos los 4 sensores en un número entero de 4 bits: Bit 3 = FL, Bit 2 = FR, Bit 1 = BL, Bit 0 = BR.',
+          'Los 4 sensores infrarrojos apuntan hacia el piso en las esquinas del robot: Adelante Izquierda (FL), Adelante Derecha (FR), Atrás Izquierda (BL) y Atrás Derecha (BR). Cuando un sensor pasa sobre el borde blanco del ring, su valor baja del límite o umbral (ej. 12000) y el robot sabe exactamente qué esquina está en peligro.',
         bodyEn:
-          'The 4 reflective infrared sensors are positioned at the 4 chassis corners. Over the white border ring, reflectance drops below threshold (e.g. 12000). We pack the 4 readings into a single 4-bit integer: Bit 3 = FL, Bit 2 = FR, Bit 1 = BL, Bit 0 = BR.',
+          'The 4 reflective infrared sensors point at the floor on the corners of the robot: Front-Left (FL), Front-Right (FR), Back-Left (BL), and Back-Right (BR). When any sensor moves onto the white ring border, its reading drops below the threshold (e.g. 12000) so the robot knows which corner is at risk.',
         table: {
-          headersEs: ['Máscara Binaria', 'Valor Decimal', 'Condición Física', 'Acción Motriz Recomendada'],
-          headersEn: ['Binary Mask', 'Decimal Value', 'Physical Condition', 'Recommended Motor Action'],
+          headersEs: ['Sensores en blanco', 'Qué está pasando', 'Acción recomendada'],
+          headersEn: ['Sensors on white', 'What is happening', 'Recommended action'],
           rows: [
-            ['0b0000', '0', 'Todos sobre zona negra', 'Navegación normal / Búsqueda con sonar'],
-            ['0b1100', '12', 'Frente completo sobre blanco', 'Reversa violenta (-1.0) y giro rápido de 90°'],
-            ['0b1000', '8', 'Frontal izquierdo sobre blanco', 'Reversa girando a la derecha (M1=-0.8, M2=-0.3)'],
-            ['0b0100', '4', 'Frontal derecho sobre blanco', 'Reversa girando a la izquierda (M1=-0.3, M2=-0.8)'],
-            ['0b0011', '3', 'Atrás completo sobre blanco', 'Avance frontal a fondo (+1.0) para no caer'],
-            ['0b0010', '2', 'Trasero izquierdo sobre blanco', 'Avance virando hacia la derecha (M1=+0.9, M2=+0.5)'],
-            ['0b0001', '1', 'Trasero derecho sobre blanco', 'Avance virando hacia la izquierda (M1=+0.5, M2=+0.9)'],
-            ['0b1010', '10', 'Lado izquierdo completo', 'Giro a estribor hacia el centro del dojo'],
-            ['0b0101', '5', 'Lado derecho completo', 'Giro a babor hacia el centro del dojo'],
-            ['0b1111', '15', 'Emergencia: Fuera del ring', 'Frenar motores de inmediato para evitar daños'],
+            ['Ninguno', 'Todas las esquinas sobre piso negro', 'Buscar al rival o avanzar hacia él'],
+            ['FL y FR', 'Todo el frente tocó el borde blanco', 'Retroceder rápido (-1.0) y girar para volver al centro'],
+            ['Solo FL', 'Esquina delantera izquierda en el borde', 'Retroceder girando hacia la derecha (M1=-0.8, M2=-0.3)'],
+            ['Solo FR', 'Esquina delantera derecha en el borde', 'Retroceder girando hacia la izquierda (M1=-0.3, M2=-0.8)'],
+            ['BL y BR', 'Parte trasera tocando el borde blanco', 'Acelerar hacia adelante (+1.0) para no caer'],
+            ['Solo BL', 'Esquina trasera izquierda en el borde', 'Avanzar girando a la derecha (M1=+0.9, M2=+0.5)'],
+            ['Solo BR', 'Esquina trasera derecha en el borde', 'Avanzar girando a la izquierda (M1=+0.5, M2=+0.9)'],
+            ['FL y BL', 'Todo el lado izquierdo tocando el borde', 'Girar hacia la derecha rumbo al centro del dojo'],
+            ['FR y BR', 'Todo el lado derecho tocando el borde', 'Girar hacia la izquierda rumbo al centro del dojo'],
+            ['Todos (FL, FR, BL, BR)', 'El robot está fuera del área negra', 'Detener motores para evitar daños'],
           ],
         },
       },
       {
-        headingEs: 'Script Autónomo de Evasión 4-Bit de Alta Velocidad',
-        headingEn: 'High-Speed 4-Bit Edge Avoidance Script',
+        headingEs: 'Ejemplo Simple de Evasión de Borde',
+        headingEn: 'Simple Edge Avoidance Script',
         bodyEs:
-          'Este script implementa la máquina de evasión reactiva con prioridad absoluta sobre la búsqueda de oponente. El retardo del bucle se mantiene en menos de 20 milisegundos para garantizar reacción instantánea.',
+          'Este código revisa directamente las esquinas del frente y de atrás antes de buscar al oponente, garantizando que el robot nunca se salga del Dojo por accidente.',
         bodyEn:
-          'This production script implements a reactive edge avoidance engine with absolute priority over opponent tracking. Loop delay stays under 20 ms for instant reflex timing.',
+          'This script directly checks the front and back corners before searching for the opponent, ensuring the robot never drives out of the Dojo by accident.',
         code: `import board
 from ideaboard import IdeaBoard
 import time
@@ -2562,31 +2562,22 @@ import time
 ib = IdeaBoard()
 ib.pixel = (0, 0, 255)
 
-# Sensores en orden [FL, FR, BL, BR]
-sensores = [
-    ib.AnalogIn(board.IO36),
-    ib.AnalogIn(board.IO39),
-    ib.AnalogIn(board.IO34),
-    ib.AnalogIn(board.IO35)
-]
+# Sensores en las 4 esquinas: FL, FR, BL, BR
+sen_fl = ib.AnalogIn(board.IO36)
+sen_fr = ib.AnalogIn(board.IO39)
+sen_bl = ib.AnalogIn(board.IO34)
+sen_br = ib.AnalogIn(board.IO35)
 
 UMBRAL_BLANCO = 12000
 
-def leer_mascara_borde():
-    mask = 0
-    for s in sensores:
-        mask = (mask << 1) | int(s.value < UMBRAL_BLANCO)
-    return mask
-
 while True:
-    borde = leer_mascara_borde()
-    
-    if borde == 0:
-        # Búsqueda: patrulla con avance y leve giro
-        ib.motor_1.throttle = 0.5
-        ib.motor_2.throttle = 0.35
-    elif borde in (12, 8, 4):
-        # Borde frontal: reversa y giro de escape
+    fl = sen_fl.value < UMBRAL_BLANCO
+    fr = sen_fr.value < UMBRAL_BLANCO
+    bl = sen_bl.value < UMBRAL_BLANCO
+    br = sen_br.value < UMBRAL_BLANCO
+
+    if fl or fr:
+        # Borde adelante: retroceder y girar para volver al centro
         ib.pixel = (255, 0, 0)
         ib.motor_1.throttle = -0.9
         ib.motor_2.throttle = -0.9
@@ -2595,13 +2586,17 @@ while True:
         ib.motor_2.throttle = -0.8
         time.sleep(0.2)
         ib.pixel = (0, 0, 255)
-    elif borde in (3, 2, 1):
-        # Borde trasero: escape inmediato hacia adelante
+    elif bl or br:
+        # Borde atrás: avanzar rápido para alejarse de la línea
         ib.pixel = (255, 120, 0)
         ib.motor_1.throttle = 1.0
         ib.motor_2.throttle = 1.0
         time.sleep(0.3)
         ib.pixel = (0, 0, 255)
+    else:
+        # Piso negro seguro: patrullar avanzando
+        ib.motor_1.throttle = 0.5
+        ib.motor_2.throttle = 0.35
     time.sleep(0.01)`,
       },
     ],
@@ -2964,6 +2959,8 @@ export const UI_COPY: Record<
     navSensors: string;
     navRover: string;
     navKnn: string;
+    navSumoIa: string;
+    navSumoWeb: string;
     navDocs: string;
     connectDevice: string;
     disconnectDevice: string;
@@ -3028,8 +3025,10 @@ export const UI_COPY: Record<
     navWorkspace: 'Espacio de Trabajo',
     navDashboard: 'Tablero',
     navSensors: 'Sensores',
-    navRover: 'Calibración de PDI',
-    navKnn: 'Entrenador de IA',
+    navRover: 'Calibración PDI',
+    navKnn: 'Entrenador IA',
+    navSumoIa: 'Sumo IA',
+    navSumoWeb: 'Control BLE',
     navDocs: 'Documentación',
     connectDevice: 'Conectar Placa',
     disconnectDevice: 'Desconectar',
@@ -3095,6 +3094,8 @@ export const UI_COPY: Record<
     navSensors: 'Sensors',
     navRover: 'PDI Calibration',
     navKnn: 'AI Trainer',
+    navSumoIa: 'Sumo AI',
+    navSumoWeb: 'BLE Remote',
     navDocs: 'Documents',
     connectDevice: 'Connect Device',
     disconnectDevice: 'Disconnect',

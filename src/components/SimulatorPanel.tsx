@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Square, RotateCcw } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
+import { explainRobotBehavior } from '../core/pedagogy/learningHelpers';
 import {
   DOJO_SPECS,
   type OpponentMode,
@@ -8,6 +9,7 @@ import {
   type SimulatorHardwareState,
 } from '../core/simulator/sumobotEngine';
 import { getCopy } from '../core/workspace/presets';
+import { HelpTip } from './HelpTip';
 
 export type SimViewMode = 'dojo' | 'board' | 'explorer';
 
@@ -385,9 +387,18 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
           <div className="w-full flex items-center justify-between gap-2 text-xs">
             <label
               htmlFor="starting-mode-select"
-              className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap"
+              className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap inline-flex items-center gap-1"
             >
-              {lang === 'es' ? 'Salida' : 'Start Style'}
+              <span>{lang === 'es' ? 'Salida' : 'Start Style'}</span>
+              <HelpTip
+                align="left"
+                title={lang === 'es' ? 'Salida del combate' : 'Match start pose'}
+                body={
+                  lang === 'es'
+                    ? 'Posición inicial de los dos robots al comenzar el duelo: De frente (0°), De lado (90°) o De espaldas (180°).'
+                    : 'Starting orientation of both robots when the match begins: Head-On (0°), Sideways (90°), or Back-to-Back (180°).'
+                }
+              />
             </label>
             <select
               id="starting-mode-select"
@@ -865,33 +876,104 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
         </div>
       )}
 
-      {/* Compact Tabular Hardware Readout (when in Dojo or IdeaBoard view) */}
+      {/* Live Cause -> Effect Plain-Language Explainer & Compact Readout */}
       {viewMode !== 'explorer' && (
         <>
+          {(() => {
+            const behavior = explainRobotBehavior(hardware, simRunning, lang);
+            const toneStyle =
+              behavior.tone === 'warning'
+                ? 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100'
+                : behavior.tone === 'attack'
+                  ? 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100'
+                  : behavior.tone === 'success'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100'
+                    : behavior.tone === 'danger'
+                      ? 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-200';
+            return (
+              <div
+                data-testid="sim-behavior-explainer"
+                className={`rounded-xl border px-3 py-2.5 text-xs ${toneStyle}`}
+              >
+                <div className="text-[10px] font-bold uppercase tracking-wide opacity-75">
+                  {lang === 'es' ? '¿Qué está haciendo el robot?' : 'What is the robot doing?'}
+                </div>
+                <div className="font-bold mt-0.5">{behavior.title}</div>
+                <p className="text-[11px] opacity-90 mt-0.5 leading-snug">
+                  {behavior.detail}
+                </p>
+              </div>
+            );
+          })()}
+
           <div className="border-t border-slate-200 dark:border-slate-800 pt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Motor 1</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                {lang === 'es' ? 'Motor Izq.' : 'Left Motor'}
+              </span>
               <span className="font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100">
                 {hardware.motor1.toFixed(2)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Motor 2</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                {lang === 'es' ? 'Motor Der.' : 'Right Motor'}
+              </span>
               <span className="font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100">
                 {hardware.motor2.toFixed(2)}
               </span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 dark:text-slate-400">HC-SR04</span>
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                <span>HC-SR04</span>
+                <HelpTip
+                  align="left"
+                  title={lang === 'es' ? 'Sensor de Distancia (HC-SR04)' : 'Distance Sensor (HC-SR04)'}
+                  body={
+                    lang === 'es'
+                      ? 'Son los "ojos" del robot: mide en centímetros qué tan cerca está el oponente al frente.'
+                      : 'Acts like the robot eyes: measures in centimeters how close an opponent is ahead.'
+                  }
+                />
+              </span>
               <span className="font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100">
                 {hardware.ultrasonicCm > 0 ? `${hardware.ultrasonicCm} cm` : '-- cm'}
               </span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 dark:text-slate-400">IR 4-Bit</span>
-              <span className="font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100">
-                0b{hardware.irBitmask.toString(2).padStart(4, '0')}
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                <span>{lang === 'es' ? 'Piso (IR)' : 'Floor (IR)'}</span>
+                <HelpTip
+                  align="right"
+                  title={lang === 'es' ? 'Sensores de Piso (IR)' : 'Floor Sensors (IR)'}
+                  body={
+                    lang === 'es'
+                      ? 'Miran hacia abajo en las 4 esquinas (FL, FR, BL, BR) para detectar el borde blanco y no salirse.'
+                      : 'Look downward at the 4 corners (FL, FR, BL, BR) to spot the white ring border and stay inside.'
+                  }
+                />
               </span>
+              {(() => {
+                const whiteCorners = hardware.irSensors.filter((s) => s.onWhite).length;
+                return (
+                  <span
+                    className={`font-medium tabular-nums ${
+                      whiteCorners > 0
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-slate-900 dark:text-slate-100'
+                    }`}
+                  >
+                    {whiteCorners > 0
+                      ? lang === 'es'
+                        ? `${whiteCorners}/4 blanco`
+                        : `${whiteCorners}/4 white`
+                      : lang === 'es'
+                        ? 'Piso negro'
+                        : 'Black floor'}
+                  </span>
+                );
+              })()}
             </div>
           </div>
 

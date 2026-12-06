@@ -33,6 +33,7 @@ import {
 } from '../core/knn/imuKnnEngine';
 import { parseDataLine } from '../core/sensors/sumobotSensorsProtocol';
 import { WebSerialCircuitPythonClient } from '../core/serial/webSerialClient';
+import { HelpTip } from './HelpTip';
 
 interface KnnImuLabViewProps {
   lang: LangCode;
@@ -1367,10 +1368,21 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
 
               {/* Extracted Feature Vector */}
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-                  {isEs
-                    ? 'Características extraídas (últimas 12 muestras)'
-                    : 'Extracted features (last 12 samples)'}
+                <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2 inline-flex items-center gap-1.5">
+                  <span>
+                    {isEs
+                      ? 'Características extraídas (últimas 12 muestras)'
+                      : 'Extracted features (last 12 samples)'}
+                  </span>
+                  <HelpTip
+                    align="left"
+                    title={isEs ? '¿Qué son estas características?' : 'What are these features?'}
+                    body={
+                      isEs
+                        ? 'En lugar de mirar un solo número suelto, la IA resume los últimos 0.6 segundos en fuerza del movimiento, sacudida, giro e inclinación.'
+                        : 'Instead of reading one raw number, the AI summarizes the last 0.6 seconds into motion strength, shake, turn rate, and tilt.'
+                    }
+                  />
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {FEATURE_KEYS.map((fk) => {
@@ -1396,8 +1408,19 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
             {/* K Value, Metric & Nearest Neighbors Table */}
             <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {isEs ? 'Parámetros K y Vecinos Cercanos' : 'K Parameter & Nearest Neighbors'}
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
+                  <span>
+                    {isEs ? 'Parámetros K y Vecinos Cercanos' : 'K Parameter & Nearest Neighbors'}
+                  </span>
+                  <HelpTip
+                    align="left"
+                    title={isEs ? '¿Cómo decide la IA?' : 'How does the AI decide?'}
+                    body={
+                      isEs
+                        ? 'Busca los K ejemplos guardados más parecidos al movimiento actual (Euclidiana o Manhattan miden esa cercanía) y gana la categoría con más votos.'
+                        : 'Finds the K stored examples closest to current motion (Euclidean or Manhattan measure closeness) and picks the majority category.'
+                    }
+                  />
                 </h2>
 
                 <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
@@ -1423,8 +1446,17 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                  {isEs ? 'Número de vecinos (K):' : 'Neighbors count (K):'}
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-400 inline-flex items-center gap-1">
+                  <span>{isEs ? 'Número de vecinos (K):' : 'Neighbors count (K):'}</span>
+                  <HelpTip
+                    align="left"
+                    title={isEs ? 'Número de vecinos (K)' : 'Neighbors count (K)'}
+                    body={
+                      isEs
+                        ? 'K=3 significa que pregunta a los 3 ejemplos más parecidos. Un K muy pequeño es más sensible; un K mayor suaviza errores.'
+                        : 'K=3 asks the 3 closest examples. Smaller K reacts faster; larger K smooths out noise.'
+                    }
+                  />
                 </span>
                 <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
                   {[1, 3, 5, 7, 9].map((kOpt) => (

@@ -11,6 +11,7 @@ import {
   CornerDownLeft,
 } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
+import { explainFriendlyError } from '../core/pedagogy/learningHelpers';
 import { getCopy } from '../core/workspace/presets';
 
 export interface ConsoleEntry {
@@ -319,22 +320,35 @@ export const ConsolePlotterPanel: React.FC<ConsolePlotterPanelProps> = ({
                 CircuitPython REPL &amp; Simulator Output listo.
               </div>
             ) : (
-              logs.map((entry) => (
-                <div
-                  key={entry.id}
-                  className={
-                    entry.kind === 'error'
-                      ? 'text-rose-400'
-                      : entry.kind === 'system'
-                        ? 'text-sky-400'
-                        : entry.kind === 'repl'
-                          ? 'text-amber-300'
-                          : 'text-emerald-300'
-                  }
-                >
-                  {entry.text}
-                </div>
-              ))
+              logs.map((entry) => {
+                const hint =
+                  entry.kind === 'error' || entry.kind === 'system'
+                    ? explainFriendlyError(entry.text, lang)
+                    : null;
+                return (
+                  <div key={entry.id} className="space-y-1">
+                    <div
+                      className={
+                        entry.kind === 'error'
+                          ? 'text-rose-400'
+                          : entry.kind === 'system'
+                            ? 'text-sky-400'
+                            : entry.kind === 'repl'
+                              ? 'text-amber-300'
+                              : 'text-emerald-300'
+                      }
+                    >
+                      {entry.text}
+                    </div>
+                    {hint && (
+                      <div className="ml-2 rounded-md border border-amber-500/30 bg-amber-950/40 px-2.5 py-1.5 text-[11px] font-sans text-amber-200 leading-relaxed">
+                        <span className="font-bold text-amber-300">{hint.title}:</span>{' '}
+                        {hint.hint}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
             )}
             <div ref={logEndRef} />
           </div>
