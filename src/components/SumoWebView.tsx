@@ -10,7 +10,6 @@ import {
   Copy,
   OctagonX,
   Play,
-  RotateCcw,
   Trash2,
   Usb,
 } from 'lucide-react';
@@ -26,9 +25,7 @@ import {
   formatSumoWebPacket,
   getSumoWebVisualState,
   mapKeyToSumoWebCmd,
-  stepSumoWebArenaPreview,
   type SumoWebCmd,
-  type SumoWebPose,
 } from '../core/sumoweb/sumoWebProtocol';
 import { HelpTip } from './HelpTip';
 
@@ -77,6 +74,8 @@ interface SumoWebViewProps {
   onOpenSnippetInEditor: (code: string, title: string) => void;
 }
 
+const SPEED_PRESETS = [0.25, 0.5, 0.75, 1.0] as const;
+
 export const SumoWebView: React.FC<SumoWebViewProps> = ({
   lang,
   darkMode,
@@ -96,7 +95,6 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
   // Remote state
   const [speed, setSpeed] = useState(0.5);
   const [activeCmd, setActiveCmd] = useState<SumoWebCmd | null>(null);
-  const [pose, setPose] = useState<SumoWebPose>({ x: 0, y: 0, headingDeg: -90 });
 
   // USB upload / copy state
   const [uploadingUsb, setUploadingUsb] = useState(false);
@@ -144,20 +142,6 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
     };
   }, []);
 
-  // Smooth Dojo preview physics
-  useEffect(() => {
-    let last = performance.now();
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      const dt = (now - last) / 1000;
-      last = now;
-      if (activeCmd && activeCmd !== 'S') {
-        setPose((prev) => stepSumoWebArenaPreview(prev, activeCmd, speed, dt));
-      }
-    }, 40);
-    return () => window.clearInterval(timer);
-  }, [activeCmd, speed]);
-
   const sendCommand = useCallback(
     async (cmd: SumoWebCmd) => {
       const safeSpeed = clampSumoSpeed(speed);
@@ -194,10 +178,7 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
       }
 
       if (demoMode) {
-        appendLog(
-          'tx',
-          `${isEs ? 'Demo' : 'Demo'}: ${packet} (${Math.round(safeSpeed * 100)}%)`,
-        );
+        appendLog('tx', `Demo: ${packet} (${Math.round(safeSpeed * 100)}%)`);
       } else {
         appendLog(
           'error',
@@ -233,19 +214,16 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [sendCommand]);
 
-  const connectGattDevice = useCallback(
-    async (device: BleDeviceLike) => {
-      const server = await device.gatt?.connect();
-      if (!server) throw new Error('GATT server unavailable');
-      const service = await server.getPrimaryService(SUMO_WEB_UART_SERVICE);
-      const txChar = await service.getCharacteristic(SUMO_WEB_UART_TX_CHAR);
-      bleTxRef.current = txChar;
-      setBleConnected(true);
-      setBleDeviceName(device.name || SUMO_WEB_BLE_NAME);
-      setDemoMode(false);
-    },
-    [],
-  );
+  const connectGattDevice = useCallback(async (device: BleDeviceLike) => {
+    const server = await device.gatt?.connect();
+    if (!server) throw new Error('GATT server unavailable');
+    const service = await server.getPrimaryService(SUMO_WEB_UART_SERVICE);
+    const txChar = await service.getCharacteristic(SUMO_WEB_UART_TX_CHAR);
+    bleTxRef.current = txChar;
+    setBleConnected(true);
+    setBleDeviceName(device.name || SUMO_WEB_BLE_NAME);
+    setDemoMode(false);
+  }, []);
 
   const handleToggleBle = async () => {
     if (bleConnected) {
@@ -364,17 +342,25 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
   };
 
   const visual = getSumoWebVisualState(activeCmd, lang);
+  const currentPacket = activeCmd ? formatSumoWebPacket(activeCmd, speed) : `S,${speed.toFixed(2)}`;
   const friendlyUsbErr =
     usbStatus?.kind === 'err' ? explainFriendlyError(usbStatus.text, lang) : null;
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 dark:bg-slate-950 p-4 md:p-6">
-      <div className="max-w-7xl mx-auto space-y-5">
-        {/* Header */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
+    <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 dark:bg-slate-950">
+      <div className="max-w-7xl mx-auto px-5 py-6 md:px-8 md:py-7 space-y-6">
+        {/* Clean Editorial Header */}
+        <header className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>{isEs ? 'Control remoto inalámbrico' : 'Wireless Remote Control'}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono">BLE &quot;{SUMO_WEB_BLE_NAME}&quot;</span>
+              <span aria-hidden="true">·</span>
+              <span>{isEs ? 'PDI + giros 90°' : 'PID + 90° turns'}</span>
+            </div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg md:text-xl font-bold text-slate-900 dark:text-slate-100">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
                 {isEs ? 'Control Web del Sumobot (BLE)' : 'Sumobot Web Control (BLE)'}
               </h1>
               <HelpTip
@@ -387,79 +373,80 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
                 }
               />
             </div>
-            <p className="text-xs md:text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
               {isEs
-                ? 'Maneja tu Sumobot en tiempo real con dirección, velocidad y LED virtual sincronizado.'
-                : 'Control your Sumobot live with directional pad, speed slider, and synced NeoPixel status LED.'}
+                ? 'Maneja tu Sumobot en tiempo real con dirección, velocidad ajustable y LED virtual sincronizado.'
+                : 'Control your Sumobot live with directional pad, adjustable speed, and synced NeoPixel status LED.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDemoMode((d) => !d)}
-              disabled={bleConnected}
-              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
-                demoMode && !bleConnected
-                  ? 'border-sky-500 bg-sky-50 text-sky-800 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-200'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-              } disabled:opacity-50`}
-            >
-              <Play className="w-3.5 h-3.5" />
-              <span>{isEs ? 'Modo Demo' : 'Demo Mode'}</span>
-            </button>
+          <div className="flex flex-col items-end gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDemoMode((d) => !d)}
+                disabled={bleConnected}
+                className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                  demoMode && !bleConnected
+                    ? 'border-sky-500 bg-sky-50 text-sky-800 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-200'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                } disabled:opacity-50`}
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>{isEs ? 'Modo Demo' : 'Demo Mode'}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => void handleToggleBle()}
-              disabled={bleConnecting || !bleSupported}
-              className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                bleConnected
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50'
-              }`}
-            >
-              <Bluetooth className="w-4 h-4" />
-              <span>
-                {bleConnecting
-                  ? isEs
-                    ? 'Buscando…'
-                    : 'Scanning…'
-                  : bleConnected
-                    ? `${isEs ? 'Desconectar' : 'Disconnect'} (${bleDeviceName})`
+              <button
+                type="button"
+                onClick={() => void handleUploadFirmwareUsb()}
+                disabled={uploadingUsb}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                <Usb className="w-4 h-4 text-sky-600" />
+                <span>
+                  {uploadingUsb
+                    ? isEs
+                      ? 'Subiendo…'
+                      : 'Uploading…'
                     : isEs
-                      ? 'Conectar Bluetooth'
-                      : 'Connect Bluetooth'}
-              </span>
-            </button>
+                      ? 'Subir sumobot_ble.py por USB'
+                      : 'Upload sumobot_ble.py via USB'}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => void handleUploadFirmwareUsb()}
-              disabled={uploadingUsb}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap disabled:opacity-50"
-            >
-              <Usb className="w-4 h-4 text-sky-600" />
-              <span>
-                {uploadingUsb
-                  ? isEs
-                    ? 'Subiendo…'
-                    : 'Uploading…'
-                  : isEs
-                    ? 'Subir sumobot_ble.py por USB'
-                    : 'Upload sumobot_ble.py via USB'}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => void handleToggleBle()}
+                disabled={bleConnecting || !bleSupported}
+                className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  bleConnected
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50'
+                }`}
+              >
+                <Bluetooth className="w-4 h-4" />
+                <span>
+                  {bleConnecting
+                    ? isEs
+                      ? 'Buscando…'
+                      : 'Scanning…'
+                    : bleConnected
+                      ? `${isEs ? 'Desconectar' : 'Disconnect'} (${bleDeviceName})`
+                      : isEs
+                        ? 'Conectar Bluetooth'
+                        : 'Connect Bluetooth'}
+                </span>
+              </button>
+            </div>
+            {!bleSupported && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                {isEs
+                  ? 'Web Bluetooth requiere Google Chrome, Edge u Opera (el Modo Demo sigue funcionando).'
+                  : 'Web Bluetooth requires Google Chrome, Edge, or Opera (Demo Mode still works).'}
+              </p>
+            )}
           </div>
-        </div>
-
-        {!bleSupported && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            {isEs
-              ? 'Tu navegador no soporta Web Bluetooth. Usa Google Chrome, Edge u Opera para conectarte al Sumobot (el Modo Demo sigue funcionando aquí).'
-              : 'Web Bluetooth is not supported in this browser. Use Google Chrome, Edge, or Opera to connect to a real Sumobot (Demo Mode still works here).'}
-          </div>
-        )}
+        </header>
 
         {usbStatus && (
           <div
@@ -479,131 +466,166 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
         )}
 
         {/* Main 2-column grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Column (6 cols): LED Virtual + D-Pad + Speed Slider */}
-          <section className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-6">
-            {/* Virtual NeoPixel LED + Status */}
-            <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
-              <div
-                aria-label={visual.label}
-                className="w-14 h-14 rounded-full border-2 border-slate-400 dark:border-slate-600 shrink-0 transition-all duration-150"
-                style={{
-                  backgroundColor: visual.ledHex,
-                  boxShadow: visual.ledShadow,
-                }}
-              />
-              <div className="min-w-0 space-y-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {isEs ? 'LED NeoPixel Virtual y Estado' : 'Virtual NeoPixel LED & State'}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column (6 cols): Unified Tactile Hardware Controller */}
+          <section className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            {/* Virtual NeoPixel LED + Packet Readout Strip */}
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div
+                  aria-label={visual.label}
+                  className="w-11 h-11 rounded-full border-2 border-slate-300 dark:border-slate-700 shrink-0 transition-all duration-150"
+                  style={{
+                    backgroundColor: visual.ledHex,
+                    boxShadow: visual.ledShadow,
+                  }}
+                />
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {isEs ? 'LED NeoPixel Virtual y Estado' : 'Virtual NeoPixel LED & State'}
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {visual.label}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {bleConnected
+                      ? `${isEs ? 'Bluetooth activo:' : 'Bluetooth active:'} ${bleDeviceName}`
+                      : demoMode
+                        ? isEs
+                          ? 'Modo Demo · botones o teclado (Flechas / WASD + Espacio)'
+                          : 'Demo Mode · buttons or keyboard (Arrows / WASD + Space)'
+                        : isEs
+                          ? 'Desconectado · conecta BLE o activa Modo Demo'
+                          : 'Disconnected · connect BLE or enable Demo Mode'}
+                  </div>
                 </div>
-                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {visual.label}
+              </div>
+
+              <div className="text-right shrink-0">
+                <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                  {isEs ? 'Paquete UART' : 'UART Packet'}
                 </div>
-                <div className="text-xs text-slate-600 dark:text-slate-400">
-                  {bleConnected
-                    ? `${isEs ? 'Bluetooth activo:' : 'Bluetooth active:'} ${bleDeviceName}`
-                    : demoMode
-                      ? isEs
-                        ? 'Modo Demo activo · prueba botones o teclado (Flechas / WASD + Espacio)'
-                        : 'Demo Mode active · test buttons or keyboard (Arrows / WASD + Space)'
-                      : isEs
-                        ? 'Desconectado · conecta BLE o activa Modo Demo'
-                        : 'Disconnected · connect BLE or enable Demo Mode'}
+                <div className="font-mono text-sm font-bold tabular-nums text-slate-800 dark:text-slate-200">
+                  {currentPacket}
                 </div>
               </div>
             </div>
 
-            {/* Directional Pad */}
-            <div className="max-w-sm mx-auto space-y-3">
-              <div className="flex justify-center">
+            {/* Tactile Directional Pad */}
+            <div className="p-6 flex flex-col items-center justify-center">
+              <div className="w-full max-w-[340px] rounded-2xl bg-slate-100/80 dark:bg-slate-950/70 p-4 border border-slate-200/70 dark:border-slate-800 grid grid-cols-3 gap-2.5">
+                <div aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => void sendCommand('F')}
                   aria-label={isEs ? 'Avanzar (F)' : 'Forward (F)'}
-                  className={`w-36 min-h-[56px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-95 ${
+                  className={`min-h-[68px] rounded-xl border font-semibold text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                     activeCmd === 'F'
-                      ? 'bg-emerald-700 text-white ring-2 ring-emerald-400'
-                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm ring-2 ring-emerald-400/40'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:hover:border-emerald-500'
                   }`}
                 >
                   <ArrowUp className="w-5 h-5" />
                   <span>{isEs ? 'Avanzar' : 'Forward'}</span>
+                  <span className="font-mono text-[10px] opacity-60">W / ↑</span>
                 </button>
-              </div>
+                <div aria-hidden="true" />
 
-              <div className="grid grid-cols-3 gap-3">
                 <button
                   type="button"
                   onClick={() => void sendCommand('L')}
                   aria-label={isEs ? 'Girar 90° izquierda (L)' : 'Turn 90° left (L)'}
-                  className={`min-h-[56px] rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-transform active:scale-95 ${
+                  className={`min-h-[68px] rounded-xl border font-semibold text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                     activeCmd === 'L'
-                      ? 'bg-sky-700 text-white ring-2 ring-sky-400'
-                      : 'bg-sky-600 hover:bg-sky-700 text-white'
+                      ? 'bg-sky-600 border-sky-500 text-white shadow-sm ring-2 ring-sky-400/40'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-sky-400 hover:bg-sky-50/50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:hover:border-sky-500'
                   }`}
                 >
                   <ArrowLeft className="w-5 h-5" />
                   <span>{isEs ? 'Izq. 90°' : 'Left 90°'}</span>
+                  <span className="font-mono text-[10px] opacity-60">A / ←</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void sendCommand('S')}
                   aria-label="STOP (S)"
-                  className={`min-h-[56px] rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-transform active:scale-95 ${
+                  className={`min-h-[68px] rounded-xl border font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                     activeCmd === 'S'
-                      ? 'bg-amber-600 text-white ring-2 ring-amber-300'
-                      : 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                      ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-sm ring-2 ring-amber-300/50'
+                      : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100 dark:bg-amber-950/50 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/60'
                   }`}
                 >
-                  <OctagonX className="w-4 h-4" />
+                  <OctagonX className="w-5 h-5" />
                   <span>STOP</span>
+                  <span className="font-mono text-[10px] opacity-70">{isEs ? 'Espacio' : 'Space'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void sendCommand('R')}
                   aria-label={isEs ? 'Girar 90° derecha (R)' : 'Turn 90° right (R)'}
-                  className={`min-h-[56px] rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-transform active:scale-95 ${
+                  className={`min-h-[68px] rounded-xl border font-semibold text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                     activeCmd === 'R'
-                      ? 'bg-sky-700 text-white ring-2 ring-sky-400'
-                      : 'bg-sky-600 hover:bg-sky-700 text-white'
+                      ? 'bg-sky-600 border-sky-500 text-white shadow-sm ring-2 ring-sky-400/40'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-sky-400 hover:bg-sky-50/50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:hover:border-sky-500'
                   }`}
                 >
-                  <span>{isEs ? 'Der. 90°' : 'Right 90°'}</span>
                   <ArrowRight className="w-5 h-5" />
+                  <span>{isEs ? 'Der. 90°' : 'Right 90°'}</span>
+                  <span className="font-mono text-[10px] opacity-60">D / →</span>
                 </button>
-              </div>
 
-              <div className="flex justify-center">
+                <div aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => void sendCommand('B')}
                   aria-label={isEs ? 'Retroceder (B)' : 'Backward (B)'}
-                  className={`w-36 min-h-[56px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-95 ${
+                  className={`min-h-[68px] rounded-xl border font-semibold text-xs flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
                     activeCmd === 'B'
-                      ? 'bg-rose-700 text-white ring-2 ring-rose-400'
-                      : 'bg-rose-600 hover:bg-rose-700 text-white'
+                      ? 'bg-rose-600 border-rose-500 text-white shadow-sm ring-2 ring-rose-400/40'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-rose-400 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:hover:border-rose-500'
                   }`}
                 >
                   <ArrowDown className="w-5 h-5" />
                   <span>{isEs ? 'Retroceder' : 'Backward'}</span>
+                  <span className="font-mono text-[10px] opacity-60">S / ↓</span>
                 </button>
+                <div aria-hidden="true" />
               </div>
             </div>
 
-            {/* Speed Slider */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="flex items-center justify-between gap-2">
+            {/* Speed Control Footer Strip */}
+            <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="sumoweb-speed"
                   className="text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
                   {isEs ? 'Velocidad del Sumobot' : 'Sumobot Speed'}
                 </label>
-                <span className="font-mono text-sm font-bold tabular-nums text-sky-700 dark:text-sky-300">
-                  {Math.round(speed * 100)}% ({speed.toFixed(2)})
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {SPEED_PRESETS.map((preset) => {
+                    const active = Math.abs(speed - preset) < 0.01;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setSpeed(preset)}
+                        className={`px-2 py-0.5 text-[11px] font-mono rounded-md transition-colors ${
+                          active
+                            ? 'bg-sky-600 text-white font-semibold'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {Math.round(preset * 100)}%
+                      </button>
+                    );
+                  })}
+                  <span className="ml-2 font-mono text-sm font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                    {Math.round(speed * 100)}% ({speed.toFixed(2)})
+                  </span>
+                </div>
               </div>
               <input
                 id="sumoweb-speed"
@@ -616,103 +638,52 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
                 className="w-full accent-sky-600"
               />
               <div className="flex justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                <span>10% (Suave)</span>
+                <span>10% ({isEs ? 'Suave' : 'Gentle'})</span>
                 <span>50%</span>
-                <span>100% (Máx)</span>
+                <span>100% ({isEs ? 'Máx' : 'Max'})</span>
               </div>
             </div>
           </section>
 
-          {/* Right Column (6 cols): Dojo Preview + 3-Step Guide + BLE Log */}
-          <div className="lg:col-span-6 space-y-5">
-            {/* Dojo Preview */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    {isEs ? 'Vista previa en el Dojo' : 'Dojo Motion Preview'}
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {isEs
-                      ? 'Simulación instantánea de cómo responde el Sumobot y su LED.'
-                      : 'Instant preview of how the Sumobot and its NeoPixel LED respond.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPose({ x: 0, y: 0, headingDeg: -90 });
-                    setActiveCmd('S');
-                  }}
-                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isEs ? 'Centrar' : 'Center'}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-center">
-                <svg
-                  viewBox="-55 -55 110 110"
-                  className="w-52 h-52 rounded-xl bg-slate-950 border border-slate-800"
-                  aria-label="Sumobot BLE Preview"
-                >
-                  <circle cx="0" cy="0" r="45" fill="#111827" stroke="#f8fafc" strokeWidth="4.5" />
-                  <circle cx="0" cy="0" r="42.5" fill="none" stroke="#1e293b" strokeWidth="0.5" />
-                  <line x1="-6" y1="0" x2="6" y2="0" stroke="#334155" strokeWidth="0.8" />
-                  <line x1="0" y1="-6" x2="0" y2="6" stroke="#334155" strokeWidth="0.8" />
-                  <g transform={`translate(${pose.x}, ${pose.y}) rotate(${pose.headingDeg})`}>
-                    <rect
-                      x="-7"
-                      y="-7"
-                      width="14"
-                      height="14"
-                      rx="2.5"
-                      fill="#0f172a"
-                      stroke="#38bdf8"
-                      strokeWidth="1.4"
-                    />
-                    <rect x="-5" y="-8.5" width="10" height="2" rx="0.7" fill="#475569" />
-                    <rect x="-5" y="6.5" width="10" height="2" rx="0.7" fill="#475569" />
-                    <rect x="6" y="-5" width="2" height="10" rx="0.5" fill="#38bdf8" />
-                    <circle cx="-1" cy="0" r="2.6" fill={visual.ledHex} />
-                  </g>
-                </svg>
-              </div>
-            </section>
-
+          {/* Right Column (6 cols): 3-Step Guide + BLE Log */}
+          <div className="lg:col-span-6 space-y-6">
             {/* Quick Setup + Code Access */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 space-y-3">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   {isEs ? 'Preparar tu Sumobot físico' : 'Prepare Your Physical Sumobot'}
                 </h2>
-                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                  BLE: "{SUMO_WEB_BLE_NAME}"
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  BLE: &quot;{SUMO_WEB_BLE_NAME}&quot;
                 </span>
               </div>
-              <ol className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal list-inside">
-                <li>
-                  {isEs
+
+              <ol className="space-y-3">
+                {[
+                  isEs
                     ? 'Sube sumobot_ble.py como code.py a tu IdeaBoard por USB.'
-                    : 'Upload sumobot_ble.py as code.py to your IdeaBoard via USB.'}
-                </li>
-                <li>
-                  {isEs
+                    : 'Upload sumobot_ble.py as code.py to your IdeaBoard via USB.',
+                  isEs
                     ? 'Deja el robot quieto 4 segundos mientras calibra el giroscopio (LED rojo → verde).'
-                    : 'Keep the robot still for 4 seconds while calibrating the gyro (red → green LED).'}
-                </li>
-                <li>
-                  {isEs
+                    : 'Keep the robot still for 4 seconds while calibrating the gyro (red → green LED).',
+                  isEs
                     ? 'Pulsa "Conectar Bluetooth", elige Sumobot_BLE y maneja con las flechas o teclado.'
-                    : 'Click "Connect Bluetooth", select Sumobot_BLE, and drive with the pad or keyboard.'}
-                </li>
+                    : 'Click "Connect Bluetooth", select Sumobot_BLE, and drive with the pad or keyboard.',
+                ].map((stepText, idx) => (
+                  <li key={idx} className="flex items-start gap-3 text-xs text-slate-600 dark:text-slate-300">
+                    <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                      {idx + 1}
+                    </span>
+                    <span className="leading-relaxed">{stepText}</span>
+                  </li>
+                ))}
               </ol>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => onOpenSnippetInEditor(SUMOBOT_BLE_PY, 'sumobot_ble.py')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 transition-colors"
+                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 transition-colors whitespace-nowrap"
                 >
                   <Code2 className="w-3.5 h-3.5" />
                   <span>{isEs ? 'Abrir sumobot_ble.py en Editor' : 'Open sumobot_ble.py in Editor'}</span>
@@ -720,7 +691,7 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopyCode()}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
+                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
                 >
                   {copiedCode ? (
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -733,27 +704,27 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
             </section>
 
             {/* Command Log */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <h2 className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   {isEs ? 'Registro de comandos BLE' : 'BLE Command Log'}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setLogs([])}
-                  className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                  className="flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-3.5 h-3.5" />
                   <span>{isEs ? 'Limpiar' : 'Clear'}</span>
                 </button>
               </div>
               <div
-                className={`h-32 overflow-y-auto rounded-lg p-2.5 font-mono text-[11px] space-y-1 ${
+                className={`h-60 overflow-y-auto rounded-lg p-3 font-mono text-[11px] space-y-1.5 ${
                   darkMode ? 'bg-slate-950 text-slate-200' : 'bg-slate-900 text-slate-100'
                 }`}
               >
                 {logs.length === 0 ? (
-                  <div className="text-slate-400">
+                  <div className="text-slate-400 leading-relaxed">
                     {isEs
                       ? 'Pulsa ↑ ↓ ← → o STOP para ver los paquetes enviados al Sumobot.'
                       : 'Press ↑ ↓ ← → or STOP to see packets sent to the Sumobot.'}

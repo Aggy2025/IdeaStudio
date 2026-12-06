@@ -7,7 +7,6 @@ import {
   normalizeTeachableModelUrl,
   pickBestSumoPrediction,
   resolveSumoIaAction,
-  stepSumoIaArenaPreview,
 } from './sumoIaProtocol';
 
 test('normalizeTeachableModelUrl normalizes trailing slashes and model.json suffixes', () => {
@@ -65,12 +64,7 @@ test('pickBestSumoPrediction filters by confidence and avoids duplicate BLE send
   assert.equal(resolveSumoIaAction('desconocida'), null);
 });
 
-test('stepSumoIaArenaPreview moves safely inside Dojo ring and exposes 3 Sumo firmwares', () => {
-  const moved = stepSumoIaArenaPreview({ x: 0, y: 0, headingDeg: 0 }, 'AVANZAR', 0.1);
-  assert.ok(moved.x > 0);
-  const clamped = stepSumoIaArenaPreview({ x: 40, y: 0, headingDeg: 0 }, 'AVANZAR', 0.1);
-  assert.ok(Math.hypot(clamped.x, clamped.y) <= 34.001);
-
+test('exposes 3 Sumo firmwares and StateMachine helper library', () => {
   assert.equal(SUMOIA_FIRMWARES.length, 3);
   assert.ok(SUMOIA_STATEMACHINE_PY.includes('class StateMachine'));
 });

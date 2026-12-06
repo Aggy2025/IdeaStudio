@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Bluetooth,
   Camera,
   Check,
@@ -8,9 +11,9 @@ import {
   Download,
   ExternalLink,
   Hand,
+  OctagonX,
   Pause,
   Play,
-  RotateCcw,
   Trash2,
   Usb,
   VideoOff,
@@ -30,10 +33,8 @@ import {
   getSumoIaClassUi,
   normalizeTeachableModelUrl,
   pickBestSumoPrediction,
-  stepSumoIaArenaPreview,
   type SumoIaCommand,
   type SumoIaFirmwareOption,
-  type SumoIaPose,
   type SumoIaPredictionEntry,
 } from '../core/sumoia/sumoIaProtocol';
 import { HelpTip } from './HelpTip';
@@ -150,6 +151,19 @@ async function ensureTeachableMachineRuntime(): Promise<TmImageGlobal> {
   return tmRuntimePromise;
 }
 
+function renderCommandIcon(cmd: SumoIaCommand, className = 'w-4 h-4') {
+  switch (cmd) {
+    case 'AVANZAR':
+      return <ArrowUp className={className} />;
+    case 'DERECHA':
+      return <ArrowRight className={className} />;
+    case 'IZQUIERDA':
+      return <ArrowLeft className={className} />;
+    case 'STOP':
+      return <OctagonX className={className} />;
+  }
+}
+
 export const SumoIaView: React.FC<SumoIaViewProps> = ({
   lang,
   darkMode,
@@ -182,9 +196,6 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
   const [bleConnecting, setBleConnecting] = useState(false);
   const [bleConnected, setBleConnected] = useState(false);
   const [bleDeviceName, setBleDeviceName] = useState<string | null>(null);
-
-  // Sumobot Dojo arena preview pose
-  const [pose, setPose] = useState<SumoIaPose>({ x: 0, y: 0, headingDeg: -90 });
 
   // Firmware picker & USB upload state
   const [selectedFirmwareId, setSelectedFirmwareId] =
@@ -233,20 +244,6 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
     const nav = navigator as NavigatorBluetoothLike;
     setBleSupported(Boolean(nav.bluetooth));
   }, []);
-
-  // Animate Dojo Sumobot preview based on activeCommand
-  useEffect(() => {
-    let last = performance.now();
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      const dt = (now - last) / 1000;
-      last = now;
-      if (activeCommand !== 'STOP') {
-        setPose((prev) => stepSumoIaArenaPreview(prev, activeCommand, dt));
-      }
-    }, 40);
-    return () => window.clearInterval(timer);
-  }, [activeCommand]);
 
   const sendBleCommand = useCallback(
     async (cmd: SumoIaCommand) => {
@@ -324,7 +321,7 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
       } else {
         appendLog(
           'info',
-          `${isEs ? 'Prueba local Sumo' : 'Local Sumo test'}: ${cmd}`,
+          `${isEs ? 'Prueba manual Sumo' : 'Manual Sumo test'}: ${cmd}`,
         );
       }
     },
@@ -362,7 +359,7 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
 
       if (webcamMountRef.current) {
         webcamMountRef.current.innerHTML = '';
-        webcam.canvas.className = 'w-full h-full object-cover rounded-lg';
+        webcam.canvas.className = 'w-full h-full object-cover';
         webcamMountRef.current.appendChild(webcam.canvas);
       }
 
@@ -551,13 +548,18 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
     usbStatus?.kind === 'err' ? explainFriendlyError(usbStatus.text, lang) : null;
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 dark:bg-slate-950 p-4 md:p-6">
-      <div className="max-w-7xl mx-auto space-y-5">
-        {/* Header */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
+    <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 dark:bg-slate-950">
+      <div className="max-w-7xl mx-auto px-5 py-6 md:px-8 md:py-7 space-y-6">
+        {/* Clean Editorial Header */}
+        <header className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>{isEs ? 'Visión por computadora' : 'Computer Vision'}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono">Teachable Machine → BLE &quot;{SUMOIA_BLE_NAME}&quot;</span>
+            </div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg md:text-xl font-bold text-slate-900 dark:text-slate-100">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
                 {isEs ? 'Sumo IA · Control por Cámara' : 'Sumo AI · Camera Control'}
               </h1>
               <HelpTip
@@ -570,65 +572,66 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                 }
               />
             </div>
-            <p className="text-xs md:text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
               {isEs
-                ? 'Adaptado para el Sumobot: conecta tu modelo visual o usa los botones de práctica para mover el robot por Bluetooth.'
-                : 'Tailored for the Sumobot: connect your visual model or use practice buttons to drive the robot over Bluetooth.'}
+                ? 'Conecta tu modelo visual o usa los botones manuales para enviar órdenes inalámbricas al Sumobot.'
+                : 'Connect your visual model or use the manual command buttons to drive your Sumobot wirelessly.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleToggleBle()}
-              disabled={bleConnecting || !bleSupported}
-              className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                bleConnected
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50'
-              }`}
-            >
-              <Bluetooth className="w-4 h-4" />
-              <span>
-                {bleConnecting
-                  ? isEs
-                    ? 'Buscando Sumobot…'
-                    : 'Scanning…'
-                  : bleConnected
-                    ? `${isEs ? 'BLE Conectado' : 'BLE Connected'} (${bleDeviceName})`
+          <div className="flex flex-col items-end gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleUploadCodeToBoard('code.py')}
+                disabled={uploadingUsb}
+                className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                <Usb className="w-4 h-4 text-sky-600" />
+                <span>
+                  {uploadingUsb
+                    ? isEs
+                      ? 'Subiendo…'
+                      : 'Uploading…'
                     : isEs
-                      ? 'Conectar Sumobot BLE'
-                      : 'Connect Sumobot BLE'}
-              </span>
-            </button>
+                      ? 'Subir code.py por USB'
+                      : 'Upload code.py via USB'}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => void handleUploadCodeToBoard('code.py')}
-              disabled={uploadingUsb}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap disabled:opacity-50"
-            >
-              <Usb className="w-4 h-4 text-sky-600" />
-              <span>
-                {uploadingUsb
-                  ? isEs
-                    ? 'Subiendo…'
-                    : 'Uploading…'
-                  : isEs
-                    ? 'Subir code.py por USB'
-                    : 'Upload code.py via USB'}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => void handleToggleBle()}
+                disabled={bleConnecting || !bleSupported}
+                className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  bleConnected
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50'
+                }`}
+              >
+                <Bluetooth className="w-4 h-4" />
+                <span>
+                  {bleConnecting
+                    ? isEs
+                      ? 'Buscando Sumobot…'
+                      : 'Scanning…'
+                    : bleConnected
+                      ? `${isEs ? 'BLE Conectado' : 'BLE Connected'} (${bleDeviceName})`
+                      : isEs
+                        ? 'Conectar Sumobot BLE'
+                        : 'Connect Sumobot BLE'}
+                </span>
+              </button>
+            </div>
+            {!bleSupported && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                {isEs
+                  ? 'Web Bluetooth requiere Google Chrome o Microsoft Edge (el Modo Práctica sigue activo).'
+                  : 'Web Bluetooth requires Google Chrome or Microsoft Edge (Practice Mode remains active).'}
+              </p>
+            )}
           </div>
-        </div>
-
-        {!bleSupported && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            {isEs
-              ? 'Este navegador no soporta Web Bluetooth (necesario para enviar órdenes inalámbricas al Sumobot). Usa Google Chrome o Microsoft Edge.'
-              : 'This browser does not support Web Bluetooth. Use Google Chrome or Microsoft Edge to connect wirelessly.'}
-          </div>
-        )}
+        </header>
 
         {usbStatus && (
           <div
@@ -647,39 +650,52 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
           </div>
         )}
 
-        {/* Main 2-Column Workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Column (7 cols): Teachable Machine Model + Webcam + Predictions */}
-          <div className="lg:col-span-7 space-y-5">
-            {/* Model & Camera Card */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Camera className="w-4 h-4 text-sky-600" />
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    {isEs ? '1. Modelo Visual para Sumobot' : '1. Sumobot Vision Model'}
-                  </h2>
-                </div>
-                <a
-                  href={SUMOIA_TEACHABLE_TRAIN_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline dark:text-sky-400"
-                >
-                  <span>{isEs ? 'Entrenar modelo propio' : 'Train custom model'}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="sumoia-model-url"
-                    className="text-xs font-medium text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5"
-                  >
-                    <span>
-                      {isEs ? 'URL del modelo Teachable Machine' : 'Teachable Machine Model URL'}
+        {/* Main 2-Column Studio Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column (7 cols): Vision Model Stage + Practice Bar */}
+          <div className="lg:col-span-7 space-y-6">
+            {/* 1. Visual Model & Live Inference Card */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              {/* Top Model URL Strip */}
+              <div className="p-5 border-b border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Camera className="w-4 h-4 text-sky-600" />
+                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      {isEs ? '1. Modelo Visual para Sumobot' : '1. Sumobot Vision Model'}
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setModelUrlInput(SUMOIA_DEFAULT_MODEL_URL)}
+                      className="font-medium text-slate-600 hover:text-sky-700 dark:text-slate-400 dark:hover:text-sky-300 transition-colors"
+                    >
+                      {isEs ? 'Usar modelo oficial SumoIA' : 'Use official SumoIA URL'}
+                    </button>
+                    <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                      /
                     </span>
+                    <a
+                      href={SUMOIA_TEACHABLE_TRAIN_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline dark:text-sky-400"
+                    >
+                      <span>{isEs ? 'Entrenar modelo propio' : 'Train custom model'}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      htmlFor="sumoia-model-url"
+                      className="text-xs font-medium text-slate-600 dark:text-slate-300"
+                    >
+                      {isEs ? 'URL del modelo Teachable Machine' : 'Teachable Machine Model URL'}
+                    </label>
                     <HelpTip
                       align="left"
                       title={isEs ? 'Nombres de clases requeridos' : 'Required Class Names'}
@@ -689,55 +705,61 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                           : 'If you train your own image model, name your 4 classes exactly: AVANZAR, DERECHA, IZQUIERDA, and STOP.'
                       }
                     />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setModelUrlInput(SUMOIA_DEFAULT_MODEL_URL)}
-                    className="text-[11px] font-medium text-sky-700 hover:underline dark:text-sky-400"
-                  >
-                    {isEs ? 'Usar modelo oficial SumoIA' : 'Reset official SumoIA URL'}
-                  </button>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      id="sumoia-model-url"
+                      type="url"
+                      value={modelUrlInput}
+                      onChange={(e) => setModelUrlInput(e.target.value)}
+                      placeholder={SUMOIA_DEFAULT_MODEL_URL}
+                      className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-800 focus:outline-2 focus:outline-sky-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadModelAndCamera()}
+                      disabled={modelState === 'loading'}
+                      className="flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+                    >
+                      <Camera className="w-4 h-4" />
+                      <span>
+                        {modelState === 'loading'
+                          ? isEs
+                            ? 'Cargando…'
+                            : 'Loading…'
+                          : isEs
+                            ? 'Cargar modelo y cámara'
+                            : 'Load Model & Camera'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    id="sumoia-model-url"
-                    type="url"
-                    value={modelUrlInput}
-                    onChange={(e) => setModelUrlInput(e.target.value)}
-                    placeholder={SUMOIA_DEFAULT_MODEL_URL}
-                    className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-800 focus:outline-2 focus:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleLoadModelAndCamera()}
-                    disabled={modelState === 'loading'}
-                    className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap disabled:opacity-50"
-                  >
-                    <Camera className="w-4 h-4" />
-                    <span>
-                      {modelState === 'loading'
-                        ? isEs
-                          ? 'Cargando…'
-                          : 'Loading…'
-                        : isEs
-                          ? 'Cargar modelo y cámara'
-                          : 'Load Model & Camera'}
-                    </span>
-                  </button>
-                </div>
+                {modelErrorMsg && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    {modelErrorMsg}
+                  </div>
+                )}
               </div>
 
-              {modelErrorMsg && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                  {modelErrorMsg}
-                </div>
-              )}
+              {/* Split Camera Viewfinder + Live Class Probabilities (no nested cards) */}
+              <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+                {/* Camera Viewfinder */}
+                <div className="md:col-span-6 bg-slate-950 flex flex-col min-h-[260px] relative">
+                  {/* Subtle optical viewfinder corner brackets */}
+                  <svg
+                    className="pointer-events-none absolute inset-3 w-[calc(100%-24px)] h-[calc(100%-24px)] text-slate-600/50"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path d="M 1 10 L 1 1 L 10 1" fill="none" stroke="currentColor" strokeWidth="1" />
+                    <path d="M 90 1 L 99 1 L 99 10" fill="none" stroke="currentColor" strokeWidth="1" />
+                    <path d="M 1 90 L 1 99 L 10 99" fill="none" stroke="currentColor" strokeWidth="1" />
+                    <path d="M 90 99 L 99 99 L 99 90" fill="none" stroke="currentColor" strokeWidth="1" />
+                  </svg>
 
-              {/* Camera feed + Live Prediction split */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 overflow-hidden flex flex-col min-h-[220px]">
-                  <div className="relative flex-1 flex items-center justify-center min-h-[190px]">
+                  <div className="relative flex-1 flex items-center justify-center min-h-[220px]">
                     <div
                       ref={webcamMountRef}
                       className={`w-full h-full flex items-center justify-center ${
@@ -745,9 +767,11 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                       }`}
                     />
                     {modelState !== 'ready' && (
-                      <div className="p-4 text-center space-y-2">
-                        <VideoOff className="w-8 h-8 text-slate-500 mx-auto" />
-                        <p className="text-xs text-slate-300 font-medium">
+                      <div className="p-6 text-center space-y-2.5 max-w-xs">
+                        <div className="w-11 h-11 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto">
+                          <VideoOff className="w-5 h-5 text-slate-400" />
+                        </div>
+                        <p className="text-xs text-slate-300 leading-relaxed">
                           {modelState === 'loading'
                             ? isEs
                               ? 'Iniciando TensorFlow y cámara…'
@@ -759,12 +783,13 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                       </div>
                     )}
                   </div>
+
                   {modelState === 'ready' && (
-                    <div className="px-3 py-2 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2">
+                    <div className="relative z-10 px-4 py-2.5 bg-slate-900/95 border-t border-slate-800 flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setCameraPaused((p) => !p)}
-                        className="flex items-center gap-1 text-xs font-medium text-slate-200 hover:text-white"
+                        className="flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:text-white"
                       >
                         {cameraPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
                         <span>{cameraPaused ? (isEs ? 'Reanudar' : 'Resume') : (isEs ? 'Pausar' : 'Pause')}</span>
@@ -783,20 +808,38 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                   )}
                 </div>
 
-                {/* Live probabilities */}
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3.5 flex flex-col justify-between gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      {isEs ? 'Orden detectada' : 'Detected Command'}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 text-xs font-bold rounded-md border ${activeUi.badgeClass}`}
-                    >
-                      {activeCommand} · {Math.round(topConfidence * 100)}%
-                    </span>
+                {/* Live Inference Readout */}
+                <div className="md:col-span-6 p-5 flex flex-col justify-between gap-5 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800">
+                  {/* Primary Detected Command Readout */}
+                  <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {isEs ? 'Orden detectada' : 'Detected Command'}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2">
+                        <span
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-white"
+                          style={{ backgroundColor: activeUi.ledHex }}
+                        >
+                          {renderCommandIcon(activeCommand, 'w-4 h-4')}
+                        </span>
+                        <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                          {activeCommand}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                        {Math.round(topConfidence * 100)}%
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {activeUi.shortDesc}
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="space-y-2">
+                  {/* 4 Prediction Bars */}
+                  <div className="space-y-2.5">
                     {predictions.map((p) => {
                       const pct = Math.round(Math.max(0, Math.min(1, p.probability)) * 100);
                       const isWinner =
@@ -805,22 +848,22 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                         <div key={p.className} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
                             <span
-                              className={`font-medium ${
+                              className={
                                 isWinner
-                                  ? 'text-slate-900 dark:text-slate-100 font-semibold'
-                                  : 'text-slate-600 dark:text-slate-400'
-                              }`}
+                                  ? 'font-bold text-slate-900 dark:text-slate-100'
+                                  : 'font-medium text-slate-600 dark:text-slate-400'
+                              }
                             >
                               {p.className}
                             </span>
-                            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                            <span className="font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                               {pct}%
                             </span>
                           </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                          <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                             <div
-                              className={`h-full transition-all duration-150 ${
-                                isWinner ? 'bg-emerald-500' : 'bg-sky-500/70'
+                              className={`h-full rounded-full transition-all duration-150 ${
+                                isWinner ? 'bg-emerald-500' : 'bg-sky-500/65'
                               }`}
                               style={{ width: `${pct}%` }}
                             />
@@ -831,10 +874,10 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                   </div>
 
                   {/* Confidence & Auto-send settings */}
-                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="pt-3.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="text-slate-600 dark:text-slate-300 inline-flex items-center gap-1">
-                        <span>{isEs ? 'Confianza mínima:' : 'Min confidence:'}</span>
+                        <span>{isEs ? 'Confianza mínima' : 'Min confidence'}</span>
                         <HelpTip
                           align="left"
                           title={isEs ? '¿Qué es la confianza mínima?' : 'What is minimum confidence?'}
@@ -845,7 +888,7 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                           }
                         />
                       </span>
-                      <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                      <span className="font-mono font-bold tabular-nums text-sky-700 dark:text-sky-300">
                         {minConfidencePct}%
                       </span>
                     </div>
@@ -877,23 +920,23 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
               </div>
             </section>
 
-            {/* Practice / Manual Gesture Simulation Card */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+            {/* 2. Practice / Manual Command Card */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Hand className="w-4 h-4 text-sky-600" />
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                     {isEs
                       ? '2. Modo Práctica (sin cámara o para probar BLE)'
                       : '2. Practice Mode (no webcam needed)'}
                   </h2>
                 </div>
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {isEs ? 'Simula una clase reconocida' : 'Simulate a recognized class'}
+                  {isEs ? 'Envía una orden manual' : 'Send a manual command'}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {SUMOIA_CLASSES.map((cmd) => {
                   const ui = getSumoIaClassUi(cmd, lang);
                   const isActive = activeCommand === cmd;
@@ -902,16 +945,24 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                       key={cmd}
                       type="button"
                       onClick={() => handleTriggerPracticeCommand(cmd)}
-                      className={`p-3 rounded-xl border text-left transition-all ${
+                      className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 min-h-[78px] ${
                         isActive
-                          ? 'border-sky-500 bg-sky-50/80 dark:border-sky-400 dark:bg-sky-950/50 ring-2 ring-sky-500/20'
-                          : 'border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:bg-slate-800'
+                          ? 'border-sky-500 bg-sky-50/90 dark:border-sky-400 dark:bg-sky-950/50 ring-2 ring-sky-500/20'
+                          : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                        {cmd}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                          {cmd}
+                        </span>
+                        <span
+                          className="w-6 h-6 rounded-md flex items-center justify-center text-white shrink-0"
+                          style={{ backgroundColor: ui.ledHex }}
+                        >
+                          {renderCommandIcon(cmd, 'w-3.5 h-3.5')}
+                        </span>
                       </div>
-                      <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
                         {ui.shortDesc}
                       </div>
                     </button>
@@ -921,80 +972,20 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
             </section>
           </div>
 
-          {/* Right Column (5 cols): Sumobot Dojo Preview + SumoIA CircuitPython Scripts + BLE Log */}
-          <div className="lg:col-span-5 space-y-5">
-            {/* Dojo Sumobot Preview */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 space-y-3">
+          {/* Right Column (5 cols): SumoIA CircuitPython Scripts + BLE Log */}
+          <div className="lg:col-span-5 space-y-6">
+            {/* 3. SumoIA CircuitPython Scripts */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    {isEs ? 'Respuesta en vivo del Sumobot' : 'Live Sumobot Dojo Preview'}
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {activeUi.shortDesc}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPose({ x: 0, y: 0, headingDeg: -90 });
-                    setActiveCommand('STOP');
-                  }}
-                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isEs ? 'Centrar' : 'Center'}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-center">
-                <svg
-                  viewBox="-55 -55 110 110"
-                  className="w-56 h-56 rounded-xl bg-slate-950 border border-slate-800"
-                  aria-label="Sumobot Dojo AI Preview"
-                >
-                  {/* Dojo Ring */}
-                  <circle cx="0" cy="0" r="45" fill="#111827" stroke="#f8fafc" strokeWidth="4.5" />
-                  <circle cx="0" cy="0" r="42.5" fill="none" stroke="#1e293b" strokeWidth="0.5" />
-                  {/* Center Shikiri cross */}
-                  <line x1="-6" y1="0" x2="6" y2="0" stroke="#334155" strokeWidth="0.8" />
-                  <line x1="0" y1="-6" x2="0" y2="6" stroke="#334155" strokeWidth="0.8" />
-                  {/* Sumobot */}
-                  <g transform={`translate(${pose.x}, ${pose.y}) rotate(${pose.headingDeg})`}>
-                    <rect
-                      x="-7"
-                      y="-7"
-                      width="14"
-                      height="14"
-                      rx="2.5"
-                      fill="#0f172a"
-                      stroke="#38bdf8"
-                      strokeWidth="1.4"
-                    />
-                    {/* Wheels */}
-                    <rect x="-5" y="-8.5" width="10" height="2" rx="0.7" fill="#475569" />
-                    <rect x="-5" y="6.5" width="10" height="2" rx="0.7" fill="#475569" />
-                    {/* Front blade / ultrasonic eyes */}
-                    <rect x="6" y="-5" width="2" height="10" rx="0.5" fill="#38bdf8" />
-                    {/* NeoPixel LED */}
-                    <circle cx="-1" cy="0" r="2.5" fill={activeUi.ledHex} />
-                  </g>
-                </svg>
-              </div>
-            </section>
-
-            {/* SumoIA CircuitPython Scripts */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   {isEs ? '3. Código del Sumobot (CircuitPython)' : '3. Sumobot Code (CircuitPython)'}
                 </h2>
-                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                  BLE: "{SUMOIA_BLE_NAME}"
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  BLE: &quot;{SUMOIA_BLE_NAME}&quot;
                 </span>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                 {SUMOIA_FIRMWARES.map((fw) => {
                   const selected = fw.id === selectedFirmware.id;
                   return (
@@ -1002,16 +993,23 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                       key={fw.id}
                       type="button"
                       onClick={() => setSelectedFirmwareId(fw.id)}
-                      className={`w-full text-left px-3 py-2 rounded-lg border transition-colors ${
+                      className={`w-full text-left px-3.5 py-3 transition-colors ${
                         selected
-                          ? 'border-sky-500 bg-sky-50 text-sky-900 dark:border-sky-500 dark:bg-sky-950/50 dark:text-sky-100'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300 dark:hover:bg-slate-800'
+                          ? 'bg-sky-50/90 text-sky-950 dark:bg-sky-950/50 dark:text-sky-100'
+                          : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70'
                       }`}
                     >
-                      <div className="text-xs font-semibold">
-                        {isEs ? fw.titleEs : fw.titleEn}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">
+                          {isEs ? fw.titleEs : fw.titleEn}
+                        </span>
+                        {selected && (
+                          <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                            {isEs ? 'Seleccionado' : 'Selected'}
+                          </span>
+                        )}
                       </div>
-                      <div className="text-[11px] opacity-80 mt-0.5">
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
                         {isEs ? fw.summaryEs : fw.summaryEn}
                       </div>
                     </button>
@@ -1020,7 +1018,7 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
               </div>
 
               {selectedFirmware.requiresStateMachine && (
-                <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
+                <div className="rounded-lg bg-sky-50/80 dark:bg-sky-950/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900 dark:text-sky-200">
                   <span>
                     {isEs
                       ? 'Esta versión requiere /lib/statemachine.py en la IdeaBoard.'
@@ -1030,9 +1028,9 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                     type="button"
                     onClick={() => void handleUploadCodeToBoard('/lib/statemachine.py')}
                     disabled={uploadingLib}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 whitespace-nowrap"
                   >
-                    <Download className="w-3 h-3" />
+                    <Download className="w-3.5 h-3.5" />
                     <span>
                       {uploadingLib
                         ? isEs
@@ -1046,13 +1044,13 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() =>
                     onOpenSnippetInEditor(selectedFirmware.code, selectedFirmware.filename)
                   }
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 transition-colors"
+                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 transition-colors whitespace-nowrap"
                 >
                   <Code2 className="w-3.5 h-3.5" />
                   <span>{isEs ? 'Abrir en Editor' : 'Open in Editor'}</span>
@@ -1060,7 +1058,7 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopyFirmware()}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
+                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
                 >
                   {copiedFirmware ? (
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -1073,27 +1071,27 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
             </section>
 
             {/* BLE Events Log */}
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <h2 className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   {isEs ? 'Registro Sumo IA' : 'Sumo AI Event Log'}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setLogs([])}
-                  className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                  className="flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-3.5 h-3.5" />
                   <span>{isEs ? 'Limpiar' : 'Clear'}</span>
                 </button>
               </div>
               <div
-                className={`h-32 overflow-y-auto rounded-lg p-2.5 font-mono text-[11px] space-y-1 ${
+                className={`h-52 overflow-y-auto rounded-lg p-3 font-mono text-[11px] space-y-1.5 ${
                   darkMode ? 'bg-slate-950 text-slate-200' : 'bg-slate-900 text-slate-100'
                 }`}
               >
                 {logs.length === 0 ? (
-                  <div className="text-slate-400">
+                  <div className="text-slate-400 leading-relaxed">
                     {isEs
                       ? 'Carga un modelo o pulsa un botón del Modo Práctica para ver los comandos.'
                       : 'Load a model or press a Practice Mode button to inspect sent commands.'}

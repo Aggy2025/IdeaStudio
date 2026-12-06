@@ -7,12 +7,6 @@ export const SUMO_WEB_UART_TX_CHAR = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
 export const SUMO_WEB_COMMANDS = ['F', 'B', 'L', 'R', 'S'] as const;
 export type SumoWebCmd = (typeof SUMO_WEB_COMMANDS)[number];
 
-export interface SumoWebPose {
-  x: number;
-  y: number;
-  headingDeg: number;
-}
-
 export function clampSumoSpeed(rawSpeed: number): number {
   if (!Number.isFinite(rawSpeed)) return 0.5;
   return Math.round(Math.max(0.1, Math.min(1.0, rawSpeed)) * 100) / 100;
@@ -102,40 +96,6 @@ export function getSumoWebVisualState(
         shortAction: isEs ? 'Listo' : 'Ready',
       };
   }
-}
-
-export function stepSumoWebArenaPreview(
-  pose: SumoWebPose,
-  cmd: SumoWebCmd | null,
-  speed: number,
-  dtSec: number,
-): SumoWebPose {
-  const dt = Math.max(0, Math.min(0.1, dtSec));
-  const v = clampSumoSpeed(speed);
-  let { x, y, headingDeg } = pose;
-
-  if (cmd === 'F') {
-    const rad = (headingDeg * Math.PI) / 180;
-    x += Math.cos(rad) * 34 * v * dt;
-    y += Math.sin(rad) * 34 * v * dt;
-  } else if (cmd === 'B') {
-    const rad = (headingDeg * Math.PI) / 180;
-    x -= Math.cos(rad) * 34 * v * dt;
-    y -= Math.sin(rad) * 34 * v * dt;
-  } else if (cmd === 'L') {
-    headingDeg = (headingDeg - 135 * Math.max(0.35, v) * dt + 360) % 360;
-  } else if (cmd === 'R') {
-    headingDeg = (headingDeg + 135 * Math.max(0.35, v) * dt) % 360;
-  }
-
-  const dist = Math.hypot(x, y);
-  if (dist > 34) {
-    const scale = 34 / dist;
-    x *= scale;
-    y *= scale;
-  }
-
-  return { x, y, headingDeg };
 }
 
 export const SUMOBOT_BLE_PY = `# =========================================================

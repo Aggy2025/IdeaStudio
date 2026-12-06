@@ -23,12 +23,6 @@ export interface NormalizedTeachableUrl {
   metadataJsonUrl: string;
 }
 
-export interface SumoIaPose {
-  x: number;
-  y: number;
-  headingDeg: number;
-}
-
 export interface SumoIaFirmwareOption {
   id: 'ble_basico' | 'pdi_estados' | 'ideasense_matriz';
   filename: string;
@@ -117,35 +111,6 @@ export function pickBestSumoPrediction(
     meetsThreshold,
     commandToSend,
   };
-}
-
-export function stepSumoIaArenaPreview(
-  pose: SumoIaPose,
-  command: SumoIaCommand,
-  dtSec: number,
-): SumoIaPose {
-  const dt = Math.max(0, Math.min(0.1, dtSec));
-  let { x, y, headingDeg } = pose;
-
-  if (command === 'AVANZAR') {
-    const rad = (headingDeg * Math.PI) / 180;
-    x += Math.cos(rad) * 26 * dt;
-    y += Math.sin(rad) * 26 * dt;
-  } else if (command === 'DERECHA') {
-    headingDeg = (headingDeg + 110 * dt) % 360;
-  } else if (command === 'IZQUIERDA') {
-    headingDeg = (headingDeg - 110 * dt + 360) % 360;
-  }
-
-  // Keep preview safely inside the Dojo ring visual radius (36 cm margin inside 45 cm)
-  const dist = Math.hypot(x, y);
-  if (dist > 34) {
-    const scale = 34 / dist;
-    x *= scale;
-    y *= scale;
-  }
-
-  return { x, y, headingDeg };
 }
 
 export function getSumoIaClassUi(

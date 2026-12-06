@@ -7,7 +7,6 @@ import {
   formatSumoWebPacket,
   getSumoWebVisualState,
   mapKeyToSumoWebCmd,
-  stepSumoWebArenaPreview,
 } from './sumoWebProtocol';
 
 test('formatSumoWebPacket formats CMD,SPEED within 0.10..1.00 matching sumobot_ble.py', () => {
@@ -34,11 +33,7 @@ test('mapKeyToSumoWebCmd and getSumoWebVisualState handle directional and LED fe
   assert.match(stop.label, /Yellow/i);
 });
 
-test('stepSumoWebArenaPreview advances robot position and firmware exports valid Sumobot_BLE code', () => {
-  const fwd = stepSumoWebArenaPreview({ x: 0, y: 0, headingDeg: 0 }, 'F', 0.8, 0.1);
-  assert.ok(fwd.x > 0);
-  const turned = stepSumoWebArenaPreview({ x: 0, y: 0, headingDeg: 0 }, 'R', 0.5, 0.1);
-  assert.ok(turned.headingDeg > 0);
+test('firmware exports valid Sumobot_BLE code', () => {
   assert.ok(SUMOBOT_BLE_PY.includes('ble.name = "Sumobot_BLE"'));
   assert.ok(SUMOBOT_BLE_PY.includes('cmd, vel_str = text.split(",")'));
 });
