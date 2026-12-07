@@ -5,6 +5,9 @@ import {
   FolderTree,
   Play,
   Plus,
+  Save,
+  Square,
+  Usb,
   X,
 } from 'lucide-react';
 import { convertPythonToBlocklyState } from './core/blockly/pythonToBlocks';
@@ -1199,8 +1202,8 @@ export default function App() {
       {activeSection === 'workspace' && (
         <div className="flex-1 flex flex-col min-h-0">
           {/* Unified Workspace Toolbar */}
-          <div className="relative z-30 min-h-12 shrink-0 px-4 py-1.5 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 shrink-0">
+          <div className="relative z-30 min-h-12 shrink-0 px-3 sm:px-4 py-1.5 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Profile Switcher: Básico (solo bloques + simulador) | Completo */}
               <div
                 role="group"
@@ -1353,17 +1356,74 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              {isConnected && (
-                <button
-                  type="button"
-                  onClick={handleRunOnDevice}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 transition-colors whitespace-nowrap"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>{t.runDevice}</span>
-                </button>
-              )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleSaveActiveFile}
+                title={lang === 'es' ? 'Guardar archivo (Ctrl+S)' : 'Save file (Ctrl+S)'}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+              >
+                <Save className="w-3.5 h-3.5 text-sky-600" />
+                <span>{lang === 'es' ? 'Guardar' : 'Save'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={isConnected ? handleRunOnDevice : handleStartSim}
+                title={
+                  isConnected
+                    ? lang === 'es'
+                      ? 'Cargar y ejecutar en IdeaBoard (Ctrl+R)'
+                      : 'Upload & run on IdeaBoard (Ctrl+R)'
+                    : lang === 'es'
+                      ? 'Iniciar simulador (Ctrl+R)'
+                      : 'Start simulator (Ctrl+R)'
+                }
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>{lang === 'es' ? 'Correr' : 'Run'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleStopDevice}
+                title={lang === 'es' ? 'Detener ejecución (Ctrl+C)' : 'Stop execution (Ctrl+C)'}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors whitespace-nowrap"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+                <span>{lang === 'es' ? 'Parar' : 'Stop'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleConnect}
+                title={
+                  isConnected
+                    ? lang === 'es'
+                      ? 'Desconectar placa IdeaBoard'
+                      : 'Disconnect IdeaBoard'
+                    : lang === 'es'
+                      ? 'Conectar placa IdeaBoard por USB'
+                      : 'Connect IdeaBoard via USB'
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  isConnected
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-sky-600 text-white hover:bg-sky-700'
+                }`}
+              >
+                <Usb className="w-3.5 h-3.5" />
+                <span>
+                  {isConnected
+                    ? lang === 'es'
+                      ? 'Desconectar'
+                      : 'Disconnect'
+                    : lang === 'es'
+                      ? 'Conectar'
+                      : 'Connect'}
+                </span>
+              </button>
 
               <button
                 type="button"

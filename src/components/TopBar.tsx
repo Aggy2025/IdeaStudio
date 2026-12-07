@@ -13,7 +13,6 @@ import {
   Gamepad2,
   Github,
   HelpCircle,
-  Menu,
   Moon,
   Play,
   Save,
@@ -25,11 +24,10 @@ import {
 } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 import {
-  NAV_SECTIONS,
   searchResponsiveMenu,
   type AppSection,
 } from '../core/navigation/navSearch';
-import { BLOCKLY_PRESETS, SUMOBOT_DOCS, getCopy } from '../core/workspace/presets';
+import { BLOCKLY_PRESETS, SUMOBOT_DOCS } from '../core/workspace/presets';
 
 export type { AppSection };
 
@@ -77,23 +75,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenGuide,
 }) => {
   const isEs = lang === 'es';
-  const t = getCopy(lang);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-
-  const navItems: Array<{ id: AppSection; label: string }> = [
-    { id: 'workspace', label: t.navWorkspace },
-    { id: 'sensors', label: t.navSensors },
-    { id: 'rover', label: t.navRover },
-    { id: 'knn', label: t.navKnn },
-    { id: 'sumoia', label: t.navSumoIa },
-    { id: 'sumoweb', label: t.navSumoWeb },
-    { id: 'docs', label: t.navDocs },
-  ];
-
-  const activeNavMeta =
-    NAV_SECTIONS.find((s) => s.id === activeSection) ?? NAV_SECTIONS[0];
 
   const searchResults = useMemo(
     () => searchResponsiveMenu(searchQuery, lang, BLOCKLY_PRESETS, SUMOBOT_DOCS),
@@ -106,30 +90,24 @@ export const TopBar: React.FC<TopBarProps> = ({
     searchResults.docs.length > 0;
 
   useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setMenuOpen((prev) => !prev);
+      } else if (e.key === 'Escape' && menuOpen) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, [menuOpen]);
+
+  useEffect(() => {
     if (!menuOpen) return;
     const focusTimer = window.setTimeout(() => {
       searchInputRef.current?.focus();
     }, 30);
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMenuOpen(false);
-      }
-    };
-
-    const onResize = () => {
-      if (window.innerWidth >= 1024) {
-        setMenuOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onResize);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
-    };
+    return () => window.clearTimeout(focusTimer);
   }, [menuOpen]);
 
   const closeMenu = () => {
@@ -173,249 +151,89 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <>
-      <header className="h-14 shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 dark:border-slate-800 dark:bg-slate-900 relative z-[90]">
-        <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={() => {
-              onSelectSection('workspace');
-              closeMenu();
-            }}
-            className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 rounded flex items-center gap-1.5"
-          >
-            <Cpu className="w-5 h-5 text-sky-600" />
-            <span>IdeaStudio</span>
-          </button>
+      <header className="h-16 shrink-0 relative z-[90] border-b border-slate-200/90 dark:border-slate-800 bg-gradient-to-r from-slate-50 via-white to-sky-50/80 dark:from-slate-950 dark:via-slate-900 dark:to-sky-950/35 px-4 sm:px-6 flex items-center justify-between gap-3 overflow-hidden">
+        {/* Subtle robotics circuit-trace decorative motif */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 64"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 w-full h-full text-sky-600/[0.07] dark:text-sky-400/[0.09]"
+        >
+          <path
+            d="M0 18 H180 L204 34 H410 L428 18 H680 L706 42 H950 L972 22 H1200"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M80 48 H280 L300 30 H520 L542 48 H820 L842 26 H1120"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.25"
+          />
+          <circle cx="204" cy="34" r="3" fill="currentColor" />
+          <circle cx="428" cy="18" r="3" fill="currentColor" />
+          <circle cx="706" cy="42" r="3" fill="currentColor" />
+          <circle cx="972" cy="22" r="3" fill="currentColor" />
+          <circle cx="300" cy="30" r="2.5" fill="currentColor" />
+          <circle cx="542" cy="48" r="2.5" fill="currentColor" />
+          <circle cx="842" cy="26" r="2.5" fill="currentColor" />
+        </svg>
 
-          {/* Desktop Horizontal Navigation Bar */}
-          <nav
-            aria-label="Primary"
-            className="hidden lg:flex items-center gap-3 overflow-x-auto"
-          >
-            {navItems.map((item) => {
-              const active = activeSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectSection(item.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`py-1.5 text-[12.5px] font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:outline-2 focus-visible:outline-sky-600 ${
-                    active
-                      ? 'border-sky-600 text-sky-700 dark:border-sky-400 dark:text-sky-300'
-                      : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+        {/* Crisp bottom accent line */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-sky-500/80 via-cyan-400/60 to-indigo-500/80"
+        />
 
-          {/* Responsive Search + Menu Trigger (replaces horizontal nav bar below lg) */}
-          <button
-            type="button"
-            data-testid="responsive-menu-btn"
-            aria-expanded={menuOpen}
-            aria-controls="responsive-nav-search-drawer"
-            aria-label={
-              isEs
-                ? 'Abrir menú y buscador de navegación'
-                : 'Open navigation menu and search'
-            }
-            title={isEs ? 'Menú y buscador' : 'Menu & search'}
-            onClick={() => setMenuOpen((prev) => !prev)}
-            className={`lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors min-w-0 shrink-0 sm:max-w-[240px] ${
-              menuOpen
-                ? 'border-sky-500 bg-sky-50 text-sky-800 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-200'
-                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-            }`}
-          >
-            {menuOpen ? (
-              <X className="w-4 h-4 shrink-0" />
-            ) : (
-              <Menu className="w-4 h-4 shrink-0" />
-            )}
-            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span className="hidden sm:inline truncate">
-              {isEs ? activeNavMeta.labelEs : activeNavMeta.labelEn}
+        <button
+          type="button"
+          onClick={() => {
+            onSelectSection('workspace');
+            closeMenu();
+          }}
+          className="group relative z-10 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 rounded-xl flex items-center gap-2.5 pr-1 py-1 transition-transform active:scale-[0.99]"
+        >
+          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 via-sky-600 to-blue-700 text-white shadow-sm shadow-sky-600/30 ring-1 ring-inset ring-white/25 flex items-center justify-center transition-all group-hover:shadow-md group-hover:shadow-sky-500/35">
+            <Cpu className="w-[18px] h-[18px]" />
+          </span>
+          <span className="text-[18px] leading-none tracking-tight">
+            <span className="font-extrabold text-slate-900 dark:text-white">
+              Idea
             </span>
-          </button>
-        </div>
+            <span className="font-bold bg-gradient-to-r from-sky-600 to-blue-600 dark:from-sky-400 dark:to-cyan-300 bg-clip-text text-transparent">
+              Studio
+            </span>
+          </span>
+        </button>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {activeSection === 'workspace' && (
-            <>
-              <button
-                type="button"
-                onClick={onSaveFile}
-                title={isEs ? 'Guardar archivo (Ctrl+S)' : 'Save file (Ctrl+S)'}
-                className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
-              >
-                <Save className="w-3.5 h-3.5 text-sky-600" />
-                <span>{isEs ? 'Guardar' : 'Save'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onRunCode}
-                title={
-                  isConnected
-                    ? isEs
-                      ? 'Cargar y ejecutar en IdeaBoard (Ctrl+R)'
-                      : 'Upload & run on IdeaBoard (Ctrl+R)'
-                    : isEs
-                      ? 'Iniciar simulador (Ctrl+R)'
-                      : 'Start simulator (Ctrl+R)'
-                }
-                aria-label={isEs ? 'Correr' : 'Run'}
-                className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span className="hidden sm:inline">{isEs ? 'Correr' : 'Run'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onStopCode}
-                title={isEs ? 'Detener ejecución (Ctrl+C)' : 'Stop execution (Ctrl+C)'}
-                aria-label={isEs ? 'Parar' : 'Stop'}
-                className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors whitespace-nowrap"
-              >
-                <Square className="w-3.5 h-3.5 fill-current" />
-                <span className="hidden sm:inline">{isEs ? 'Parar' : 'Stop'}</span>
-              </button>
-
-              <div className="hidden lg:block h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
-
-              <button
-                type="button"
-                onClick={onToggleConnect}
-                title={
-                  isConnected
-                    ? isEs
-                      ? 'Desconectar placa IdeaBoard'
-                      : 'Disconnect IdeaBoard'
-                    : isEs
-                      ? 'Conectar placa IdeaBoard por USB'
-                      : 'Connect IdeaBoard via USB'
-                }
-                className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                  isConnected
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                    : 'bg-sky-600 text-white hover:bg-sky-700'
-                }`}
-              >
-                <Usb className="w-3.5 h-3.5" />
-                <span>
-                  {isConnected
-                    ? isEs
-                      ? 'Desconectar'
-                      : 'Disconnect'
-                    : isEs
-                      ? 'Conectar'
-                      : 'Connect'}
-                </span>
-              </button>
-
-              <div className="hidden lg:block h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
-            </>
+        <button
+          type="button"
+          data-testid="responsive-menu-btn"
+          aria-expanded={menuOpen}
+          aria-controls="responsive-nav-search-drawer"
+          aria-label={
+            isEs
+              ? 'Buscar y navegar en IdeaStudio'
+              : 'Search and navigate IdeaStudio'
+          }
+          title={isEs ? 'Buscar (Ctrl+K)' : 'Search (Ctrl+K)'}
+          onClick={() => setMenuOpen((prev) => !prev)}
+          className={`relative z-10 w-10 h-10 rounded-xl border inline-flex items-center justify-center transition-all duration-150 shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 ${
+            menuOpen
+              ? 'bg-gradient-to-br from-sky-600 to-blue-700 border-sky-600 text-white shadow-md shadow-sky-600/25 ring-1 ring-inset ring-white/20'
+              : 'bg-white/95 border-sky-200/90 text-sky-600 shadow-sm shadow-sky-900/5 hover:border-sky-400 hover:bg-sky-50/90 hover:shadow-md dark:bg-slate-800/95 dark:border-sky-800/70 dark:text-sky-400 dark:hover:border-sky-500/70 dark:hover:bg-slate-800'
+          }`}
+        >
+          {menuOpen ? (
+            <X className="w-[18px] h-[18px]" />
+          ) : (
+            <Search className="w-[18px] h-[18px]" />
           )}
-
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            aria-label={isEs ? 'Guía rápida: cómo empezar' : 'Quick guide: how to start'}
-            title={
-              isEs
-                ? '¿Cómo empezar? Ver guía rápida en 3 pasos'
-                : 'How to start? View 3-step quick guide'
-            }
-            className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-900/60 transition-colors whitespace-nowrap"
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>{isEs ? 'Guía' : 'Guide'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleDarkMode}
-            aria-label={
-              darkMode
-                ? isEs
-                  ? 'Tema claro'
-                  : 'Light theme'
-                : isEs
-                  ? 'Tema oscuro'
-                  : 'Dark theme'
-            }
-            title={
-              darkMode
-                ? isEs
-                  ? 'Tema claro'
-                  : 'Light theme'
-                : isEs
-                  ? 'Tema oscuro'
-                  : 'Dark theme'
-            }
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
-          >
-            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleLang}
-            aria-label={isEs ? 'Cambiar idioma a inglés' : 'Switch language to Spanish'}
-            title={isEs ? 'Cambiar idioma (ES / EN)' : 'Switch language (ES / EN)'}
-            className="px-2 py-1 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap transition-colors"
-          >
-            {lang.toUpperCase()}
-          </button>
-
-          <div className="hidden lg:block h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
-
-          <a
-            href="https://github.com/Universidad-Cenfotec/Sumobot"
-            target="_blank"
-            rel="noopener noreferrer"
-            title={
-              isEs
-                ? 'Repositorio GitHub Sumobot CENFOTEC'
-                : 'CENFOTEC Sumobot GitHub Repository'
-            }
-            aria-label={
-              isEs
-                ? 'Repositorio GitHub Sumobot CENFOTEC'
-                : 'CENFOTEC Sumobot GitHub Repository'
-            }
-            className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            <Github className="w-4 h-4" />
-          </a>
-
-          <a
-            href="https://chatgpt.com/g/g-6863f71f27b8819192a51ed05df367b0-asistente-de-programacion-sumobot-cenfotec"
-            target="_blank"
-            rel="noopener noreferrer"
-            title={
-              isEs
-                ? 'Asistente ChatGPT Sumobot CENFOTEC'
-                : 'CENFOTEC Sumobot ChatGPT Assistant'
-            }
-            aria-label={
-              isEs
-                ? 'Asistente ChatGPT Sumobot CENFOTEC'
-                : 'CENFOTEC Sumobot ChatGPT Assistant'
-            }
-            className="hidden lg:inline-flex p-1.5 rounded-lg text-sky-600 hover:text-sky-700 hover:bg-sky-50 dark:text-sky-400 dark:hover:text-sky-300 dark:hover:bg-sky-950/50 transition-colors"
-          >
-            <Bot className="w-4 h-4" />
-          </a>
-        </div>
+        </button>
       </header>
 
-      {/* Responsive Search & Navigation Menu Drawer */}
+      {/* Search & Navigation Menu Drawer */}
       {menuOpen && (
         <div
           id="responsive-nav-search-drawer"
@@ -425,7 +243,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             isEs ? 'Menú de búsqueda y navegación' : 'Navigation and search menu'
           }
           onClick={closeMenu}
-          className="fixed inset-x-0 top-14 bottom-0 z-[100] bg-slate-950/45 backdrop-blur-[1px] lg:hidden flex flex-col"
+          className="fixed inset-x-0 top-16 bottom-0 z-[100] bg-slate-950/45 backdrop-blur-[1px] flex flex-col"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -581,11 +399,35 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </div>
               )}
 
-              {/* Quick Utility Actions for Mobile/Tablet */}
+              {/* Quick Utility Actions */}
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {activeSection === 'workspace' && (
                     <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRunCode();
+                          closeMenu();
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>{isEs ? 'Correr' : 'Run'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStopCode();
+                          closeMenu();
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700"
+                      >
+                        <Square className="w-3.5 h-3.5 fill-current" />
+                        <span>{isEs ? 'Parar' : 'Stop'}</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -632,6 +474,31 @@ export const TopBar: React.FC<TopBarProps> = ({
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
                     <span>{isEs ? 'Guía rápida' : 'Quick guide'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleDarkMode}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                    <span>
+                      {darkMode
+                        ? isEs
+                          ? 'Claro'
+                          : 'Light'
+                        : isEs
+                          ? 'Oscuro'
+                          : 'Dark'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleLang}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <span>{lang.toUpperCase()}</span>
                   </button>
                 </div>
 
