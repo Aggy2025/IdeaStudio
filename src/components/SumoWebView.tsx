@@ -358,6 +358,8 @@ export const SumoWebView: React.FC<SumoWebViewProps> = ({
               </h1>
               <HelpTip
                 align="left"
+                placement="bottom"
+                lang={lang}
                 title={isEs ? '¿Cómo funciona el Control Bluetooth?' : 'How does Bluetooth Control work?'}
                 body={
                   isEs

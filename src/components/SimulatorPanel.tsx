@@ -392,6 +392,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
               <span>{lang === 'es' ? 'Salida' : 'Start Style'}</span>
               <HelpTip
                 align="left"
+                lang={lang}
                 title={lang === 'es' ? 'Salida del combate' : 'Match start pose'}
                 body={
                   lang === 'es'
@@ -523,7 +524,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
               return (
                 <div
                   key={p.pin}
-                  title={`${p.pin}: ${active ? 'BLANCO' : 'NEGRO'}`}
+                  title={`${p.pin}: ${active ? (lang === 'es' ? 'BLANCO' : 'WHITE') : (lang === 'es' ? 'NEGRO' : 'BLACK')}`}
                   className="absolute -translate-x-1/2 -translate-y-1/2 rounded-xs pointer-events-none transition-all duration-150"
                   style={{
                     top: p.top,
@@ -929,6 +930,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
                 <span>HC-SR04</span>
                 <HelpTip
                   align="left"
+                  lang={lang}
                   title={lang === 'es' ? 'Sensor de Distancia (HC-SR04)' : 'Distance Sensor (HC-SR04)'}
                   body={
                     lang === 'es'
@@ -946,6 +948,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
                 <span>{lang === 'es' ? 'Piso (IR)' : 'Floor (IR)'}</span>
                 <HelpTip
                   align="right"
+                  lang={lang}
                   title={lang === 'es' ? 'Sensores de Piso (IR)' : 'Floor Sensors (IR)'}
                   body={
                     lang === 'es'
@@ -989,7 +992,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
               >
                 <div className="text-[10px] font-semibold">{s.label}</div>
                 <div className="text-[10px] font-mono tabular-nums">
-                  {s.onWhite ? 'BLANCO' : 'NEGRO'}
+                  {s.onWhite ? (lang === 'es' ? 'BLANCO' : 'WHITE') : (lang === 'es' ? 'NEGRO' : 'BLACK')}
                 </div>
               </div>
             ))}

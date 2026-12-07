@@ -822,31 +822,44 @@ export const RoverBleView: React.FC<RoverBleViewProps> = ({
           </div>
         </div>
 
-        {/* Pedagogical Guidance Banner */}
-        <div className="mb-4 rounded-xl border border-sky-200 dark:border-sky-900 bg-sky-50/80 dark:bg-sky-950/40 p-3.5 text-xs text-sky-900 dark:text-sky-200 space-y-1.5">
-          <div className="flex items-center justify-between font-semibold">
+        {/* Collapsible Pedagogical Guide */}
+        <details className="mb-3 rounded-xl border border-sky-200 dark:border-sky-900 bg-sky-50/80 dark:bg-sky-950/40 text-xs text-sky-900 dark:text-sky-200 overflow-hidden">
+          <summary className="px-3.5 py-2 cursor-pointer select-none list-none flex flex-wrap items-center justify-between gap-2 font-semibold hover:bg-sky-100/60 dark:hover:bg-sky-900/30 transition-colors">
             <span className="flex items-center gap-1.5">
               <span>💡</span>
-              <span>{lang === 'es' ? 'Guía Didáctica: Control PDI y Estabilización por IMU' : 'Pedagogical Guide: PDI Control & IMU Stabilization'}</span>
+              <span>
+                {lang === 'es'
+                  ? 'Guía rápida: ¿Cómo corrige el rumbo el control PDI?'
+                  : 'Quick guide: How does PDI control hold heading?'}
+              </span>
             </span>
             <span className="text-[11px] opacity-75 font-mono">
-              {lang === 'es' ? 'KP (Proporcional) · KD (Derivativo) · KI (Integral)' : 'KP (Proportional) · KD (Derivative) · KI (Integral)'}
+              {lang === 'es' ? 'KP · KD · KI (ver explicación)' : 'KP · KD · KI (expand)'}
             </span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-sky-800 dark:text-sky-300">
+          </summary>
+          <p className="px-3.5 pb-3 pt-1.5 border-t border-sky-200/70 dark:border-sky-800/70 text-[11px] leading-relaxed text-sky-800 dark:text-sky-300">
             {lang === 'es'
-              ? 'Este control mantiene el rumbo recto compensando las diferencias de velocidad entre motores. El término KP corrige el desvío actual respecto al ángulo objetivo, KD amortigua oscilaciones bruscas usando el giroscopio, y KI elimina errores de sesgo acumulados. Usa "Cargar en Placa (USB)" para cargar este comportamiento autónomo al instante.'
-              : 'This controller maintains straight-heading movement by compensating motor tolerance variances. KP corrects current heading error, KD damps oscillations using rate-gyro feedback, and KI cancels persistent bias. Use "Upload to Board (USB)" to upload this behavior instantly.'}
+              ? 'Este control mantiene el rumbo recto compensando las diferencias de velocidad entre motores. KP corrige el desvío actual respecto al ángulo objetivo, KD amortigua oscilaciones bruscas usando el giroscopio, y KI elimina errores acumulados. Usa "Cargar en Placa (USB)" para probarlo en el robot.'
+              : 'This controller holds straight heading by compensating motor differences. KP corrects current heading error, KD damps oscillations via the gyro, and KI eliminates steady-state drift. Click "Upload to Board (USB)" to test on your robot.'}
           </p>
-        </div>
+        </details>
 
         {/* Web Bluetooth availability notice */}
         {!bluetoothSupported && (
-          <div className="mb-4 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-2.5 text-xs text-rose-800 dark:text-rose-200">
-            <strong>Este navegador no permite Web Bluetooth aquí.</strong> Usa Chrome o Edge en
-            escritorio/Android sobre <code className="font-mono">https://</code> o{' '}
-            <code className="font-mono">localhost</code>, o haz clic en{' '}
-            <strong>Cargar en Placa (USB)</strong> para programar por USB.
+          <div className="mb-3 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2 text-xs text-rose-800 dark:text-rose-200">
+            {lang === 'es' ? (
+              <>
+                <strong>Web Bluetooth no disponible aquí.</strong> Usa Chrome o Edge en{' '}
+                <code className="font-mono">localhost</code> / <code className="font-mono">https://</code>, o{' '}
+                <strong>Probar sin placa</strong> / <strong>Cargar en Placa (USB)</strong>.
+              </>
+            ) : (
+              <>
+                <strong>Web Bluetooth unavailable here.</strong> Use Chrome or Edge on{' '}
+                <code className="font-mono">localhost</code> / <code className="font-mono">https://</code>, or try{' '}
+                <strong>Demo mode</strong> / <strong>Upload to Board (USB)</strong>.
+              </>
+            )}
           </div>
         )}
 

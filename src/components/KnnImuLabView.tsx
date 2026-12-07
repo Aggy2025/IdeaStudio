@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Sparkles,
   Trash2,
   Usb,
   X,
@@ -339,6 +340,17 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
     const t = window.setTimeout(() => setCaptureFeedback(null), 2400);
     return () => window.clearTimeout(t);
   }, [captureFeedback]);
+
+  useEffect(() => {
+    if (!showCodeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowCodeModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCodeModal]);
 
   useEffect(() => {
     if (burstRemaining <= 0) return;
@@ -772,31 +784,29 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
           </div>
         </section>
 
-        {/* Unmistakable Data Source Status Banner (Simulation vs Real USB Hardware) */}
+        {/* Compact Data Source Status Strip (Simulation vs Real USB Hardware) */}
         {sourceMode === 'usb' && usbConnected ? (
           <section
             data-testid="knn-source-banner"
-            className="rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100 px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5"
           >
-            <div className="flex items-start gap-3 flex-1 min-w-0">
-              <Usb className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <div className="text-xs md:text-sm font-bold">
+            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+              <Usb className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+              <div className="text-xs min-w-0 truncate">
+                <span className="font-bold">
+                  {isEs ? 'Datos reales por USB:' : 'Live USB data:'}
+                </span>{' '}
+                <span className="text-emerald-900/90 dark:text-emerald-200/90">
                   {isEs
-                    ? 'ORIGEN ACTIVO: DATOS REALES EN VIVO DESDE PLACA IDEABOARD (USB)'
-                    : 'ACTIVE SOURCE: LIVE REAL HARDWARE DATA FROM IDEABOARD (USB)'}
-                </div>
-                <p className="text-xs text-emerald-900/90 dark:text-emerald-200/90 mt-0.5">
-                  {isEs
-                    ? 'Todas las gráficas, características y clasificaciones provienen directamente del sensor físico LSM6DS3TRC conectado por USB. Mueve, inclina, gira o golpea suavemente el robot para probar o capturar ejemplos reales.'
-                    : 'All charts, features, and classifications come directly from the physical LSM6DS3TRC sensor over USB. Move, tilt, spin, or gently tap the robot to test or capture real examples.'}
-                </p>
+                    ? 'Mueve, inclina o gira tu Sumobot para capturar o clasificar en tiempo real.'
+                    : 'Move, tilt, or turn your Sumobot to capture or classify in real time.'}
+                </span>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setSourceMode('sim')}
-              className="self-start md:self-center shrink-0 px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-400/70 bg-white/80 text-emerald-900 hover:bg-white dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-100 whitespace-nowrap"
+              className="shrink-0 px-3 py-1 text-xs font-semibold rounded-lg border border-emerald-300 bg-white/90 text-emerald-900 hover:bg-white dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-100 whitespace-nowrap"
             >
               {isEs ? 'Cambiar a Simulación' : 'Switch to Simulation'}
             </button>
@@ -804,28 +814,26 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
         ) : (
           <section
             data-testid="knn-source-banner"
-            className="rounded-xl border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3"
+            className="rounded-xl border border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5"
           >
-            <div className="flex items-start gap-3 flex-1 min-w-0">
-              <Activity className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <div className="text-xs md:text-sm font-bold">
+            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+              <Activity className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+              <div className="text-xs min-w-0 truncate">
+                <span className="font-bold">
+                  {isEs ? 'Simulación activa:' : 'Simulation active:'}
+                </span>{' '}
+                <span className="text-amber-900/90 dark:text-amber-200/90">
                   {isEs
-                    ? 'ORIGEN ACTIVO: SIMULACIÓN (Datos sintéticos generados en el navegador — sin hardware conectado)'
-                    : 'ACTIVE SOURCE: SIMULATION (Synthetic browser-generated data — no hardware connected)'}
-                </div>
-                <p className="text-xs text-amber-900/90 dark:text-amber-200/90 mt-0.5">
-                  {isEs
-                    ? 'Estas curvas imitan el comportamiento físico de un acelerómetro y giroscopio para experimentar con el algoritmo KNN sin placa. Para usar lecturas reales de tu Sumobot, conecta tu IdeaBoard con "Conectar Placa USB (Real)".'
-                    : 'These waveforms model the physical behavior of an accelerometer and gyroscope so you can experiment with KNN without hardware. To use real Sumobot readings, click "Connect USB Board (Real)".'}
-                </p>
+                    ? 'Experimenta sin placa o conecta tu IdeaBoard para leer el sensor físico.'
+                    : 'Experiment without hardware or connect your IdeaBoard for real IMU data.'}
+                </span>
               </div>
             </div>
             <button
               type="button"
               disabled={usbConnecting}
               onClick={() => void handleToggleUsb()}
-              className="self-start md:self-center shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
             >
               <Usb className="w-3.5 h-3.5" />
               <span>{isEs ? 'Usar Datos Reales (USB)' : 'Use Real Data (USB)'}</span>
@@ -836,7 +844,7 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
         {usbError && (
           <div
             role="status"
-            className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-900 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200 flex items-center justify-between gap-3"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-900 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200 flex items-center justify-between gap-3"
           >
             <span>{usbError}</span>
             <button
@@ -849,74 +857,57 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
           </div>
         )}
 
-        {/* Theoretical Purpose & Concept Explanation */}
-        <section
-          aria-label={isEs ? 'Explicación teórica del laboratorio KNN + IMU' : 'Theoretical background of KNN + IMU'}
-          className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 p-4 md:p-5 space-y-3"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {isEs
-                ? '¿Qué busca enseñar esta ventana a nivel teórico?'
-                : 'Theoretical Goal of This Window'}
-            </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {isEs
-                ? 'Aprendizaje supervisado · Extracción de características · Clasificación mediante ejemplos'
-                : 'Supervised learning · Feature extraction · Example-based classification'}
+        {/* Collapsible Theoretical Guide so live charts stay above the fold */}
+        <details className="group rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
+          <summary className="px-4 py-2.5 cursor-pointer select-none list-none flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
+            <span className="flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+              <span>
+                {isEs
+                  ? '¿Cómo aprende el robot con KNN e IMU? Ver explicación paso a paso'
+                  : 'How does the robot learn with KNN & IMU? View step-by-step explanation'}
+              </span>
             </span>
-          </div>
+            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+              {isEs ? 'Haz clic para desplegar' : 'Click to expand'}
+            </span>
+          </summary>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
             <div className="space-y-1.5">
               <h3 className="font-bold text-slate-900 dark:text-slate-100">
-                {isEs ? '1. ¿Qué es KNN y por qué se usa aquí?' : '1. What is KNN and why use it here?'}
+                {isEs ? '1. ¿Qué es KNN?' : '1. What is KNN?'}
               </h3>
               <p>
                 {isEs
-                  ? 'KNN (K-Nearest Neighbors o K vecinos más cercanos) es un algoritmo de aprendizaje supervisado que clasifica una nueva lectura comparándola con ejemplos ya guardados. Parte de una idea simple: los datos con características parecidas suelen pertenecer a la misma categoría.'
-                  : 'KNN (K-Nearest Neighbors) is a supervised learning algorithm that classifies a new observation by comparing it against previously stored examples, based on the principle that data with similar features belong to the same category.'}
-              </p>
-              <p>
-                {isEs
-                  ? 'En educación es ideal porque permite que un robot reconozca situaciones con datos de sus propios sensores sin requerir redes neuronales ni modelos matemáticos complejos.'
-                  : 'In education it is ideal because a robot can learn to recognize situations from its own sensor data without complex mathematical models.'}
+                  ? 'KNN (K vecinos más cercanos) clasifica una nueva lectura comparándola con ejemplos ya guardados: datos con características parecidas pertenecen a la misma categoría.'
+                  : 'KNN (K-Nearest Neighbors) classifies a new observation by comparing it against stored examples: similar features belong to the same category.'}
               </p>
             </div>
 
             <div className="space-y-1.5">
               <h3 className="font-bold text-slate-900 dark:text-slate-100">
-                {isEs ? '2. Aplicación del IMU (Acelerómetro + Giroscopio)' : '2. IMU in Robotics (Accelerometer + Gyroscope)'}
+                {isEs ? '2. El sensor IMU' : '2. The IMU sensor'}
               </h3>
               <p>
                 {isEs
-                  ? 'Un IMU (Unidad de Medición Inercial) combina un acelerómetro (mide aceleración en ejes para detectar movimiento, inclinaciones y vibraciones) y un giroscopio (mide velocidad angular para detectar giros y cambios de orientación).'
-                  : 'An IMU (Inertial Measurement Unit) combines an accelerometer (measures multi-axis acceleration to detect motion, tilt, and vibration) and a gyroscope (measures angular velocity to detect turns and orientation changes).'}
-              </p>
-              <p>
-                {isEs
-                  ? 'Al combinar ambos sensores es posible clasificar movimiento normal, giro hacia un lado, inclinación, vibración o golpes e impactos.'
-                  : 'Combining both sensors enables classifying normal motion, side turns, tilt, vibration, and impacts.'}
+                  ? 'Combina acelerómetro (detecta movimiento, inclinación y golpes) con giroscopio (detecta giros y rotaciones) en 6 ejes.'
+                  : 'Combines an accelerometer (motion, tilt, impacts) with a gyroscope (turns and rotation) across 6 axes.'}
               </p>
             </div>
 
             <div className="space-y-1.5">
               <h3 className="font-bold text-slate-900 dark:text-slate-100">
-                {isEs ? '3. El sensor mide; el algoritmo interpreta' : '3. The sensor measures; the algorithm interprets'}
+                {isEs ? '3. El sensor mide; tú enseñas' : '3. The sensor measures; you teach'}
               </h3>
               <p>
                 {isEs
-                  ? 'El sensor IMU no identifica por sí solo que ocurrió un golpe o una vibración: únicamente entrega mediciones numéricas de aceleración y giro. Al extraer características de una ventana reciente de datos, KNN reconoce el patrón entrenado.'
-                  : 'An IMU does not recognize by itself that an impact or vibration occurred; it only outputs physical motion and acceleration readings. By extracting features over a recent window, KNN recognizes the trained pattern.'}
-              </p>
-              <p className="font-medium text-slate-800 dark:text-slate-200">
-                {isEs
-                  ? 'Aplicaciones: detección de movimientos en robots, reconocimiento de gestos, análisis de vibraciones y detección de impactos.'
-                  : 'Applications: robot motion detection, gesture recognition, vibration analysis, and impact detection.'}
+                  ? 'El sensor solo entrega números. Al guardar ejemplos de reposo, giro o impacto, KNN aprende a reconocer el patrón al instante.'
+                  : 'The sensor only outputs numbers. By saving examples of rest, turns, or impacts, KNN recognizes the pattern right away.'}
               </p>
             </div>
           </div>
-        </section>
+        </details>
 
         {/* 5-Stage Conceptual Pipeline Strip */}
         <section
@@ -1652,9 +1643,13 @@ export const KnnImuLabView: React.FC<KnnImuLabViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={isEs ? 'Código CircuitPython KNN' : 'KNN CircuitPython Code'}
+          onClick={() => setShowCodeModal(false)}
           className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-3xl max-h-[85vh] rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col shadow-xl overflow-hidden">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl max-h-[85vh] rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col shadow-xl overflow-hidden"
+          >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">

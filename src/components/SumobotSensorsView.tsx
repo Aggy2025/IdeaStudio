@@ -58,6 +58,7 @@ interface ChartConfig {
   min?: number;
   max?: number;
   span?: number;
+  emptyMax?: number;
   dashLast?: boolean;
 }
 
@@ -84,7 +85,7 @@ class ChartBuffer {
     this.rows = [];
   }
 
-  draw(canvas: HTMLCanvasElement | null, darkMode: boolean) {
+  draw(canvas: HTMLCanvasElement | null, darkMode: boolean, lang: LangCode = 'es') {
     if (!canvas) return;
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth;
@@ -130,18 +131,24 @@ class ChartBuffer {
         }
       }
       if (!Number.isFinite(minV)) {
-        minV = -1;
-        maxV = 1;
+        if (lo !== undefined && hi === undefined) {
+          hi = this.opts.emptyMax ?? lo + (this.opts.span ?? 10);
+        } else {
+          minV = -1;
+          maxV = 1;
+        }
       }
-      const span = this.opts.span ?? 0.5;
-      if (maxV - minV < span) {
-        const mid = (maxV + minV) / 2;
-        minV = mid - span / 2;
-        maxV = mid + span / 2;
+      if (lo === undefined || hi === undefined) {
+        const span = this.opts.span ?? 0.5;
+        if (maxV - minV < span) {
+          const mid = (maxV + minV) / 2;
+          minV = mid - span / 2;
+          maxV = mid + span / 2;
+        }
+        const pad = (maxV - minV) * 0.08;
+        if (lo === undefined) lo = minV - pad;
+        if (hi === undefined) hi = maxV + pad;
       }
-      const pad = (maxV - minV) * 0.08;
-      if (lo === undefined) lo = minV - pad;
-      if (hi === undefined) hi = maxV + pad;
     }
 
     const now = performance.now() / 1000;
@@ -175,7 +182,7 @@ class ChartBuffer {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = muted;
-    ctx.fillText(`últimos ${this.windowSec} s`, L, h - 3);
+    ctx.fillText(lang === 'en' ? `last ${this.windowSec} s` : `últimos ${this.windowSec} s`, L, h - 3);
 
     for (let k = 1; k <= this.n; k++) {
       const dash = Boolean(this.opts.dashLast && k === this.n);
@@ -319,7 +326,7 @@ export const SumobotSensorsView: React.FC<SumobotSensorsViewProps> = ({
   const chAccCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const chGyrCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const chIRBufRef = useRef(new ChartBuffer(5, { min: 0, max: VERSION_SPECS[version].max, dashLast: true }));
-  const chDistBufRef = useRef(new ChartBuffer(1, { min: 0, span: 10 }));
+  const chDistBufRef = useRef(new ChartBuffer(1, { min: 0, span: 10, emptyMax: 40 }));
   const chAccBufRef = useRef(new ChartBuffer(3, { span: 2 }));
   const chGyrBufRef = useRef(new ChartBuffer(3, { span: 0.5 }));
   const logContainerRef = useRef<HTMLDivElement | null>(null);
@@ -364,19 +371,30 @@ export const SumobotSensorsView: React.FC<SumobotSensorsViewProps> = ({
     }
   }, [logs.length]);
 
+  useEffect(() => {
+    if (!cfgModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCfgModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cfgModalOpen]);
+
   // Animate 4 HiDPI canvas charts at display refresh rate
   useEffect(() => {
     let rafId = 0;
     const render = () => {
-      chIRBufRef.current.draw(chIRCanvasRef.current, darkMode);
-      chDistBufRef.current.draw(chDistCanvasRef.current, darkMode);
-      chAccBufRef.current.draw(chAccCanvasRef.current, darkMode);
-      chGyrBufRef.current.draw(chGyrCanvasRef.current, darkMode);
+      chIRBufRef.current.draw(chIRCanvasRef.current, darkMode, lang);
+      chDistBufRef.current.draw(chDistCanvasRef.current, darkMode, lang);
+      chAccBufRef.current.draw(chAccCanvasRef.current, darkMode, lang);
+      chGyrBufRef.current.draw(chGyrCanvasRef.current, darkMode, lang);
       rafId = requestAnimationFrame(render);
     };
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [darkMode]);
+  }, [darkMode, lang]);
 
   const writeSerial = useCallback(async (txt: string) => {
     if (!writerRef.current) return;
@@ -932,8 +950,12 @@ export const SumobotSensorsView: React.FC<SumobotSensorsViewProps> = ({
 
   const bootHint =
     version === 'v1'
-      ? 'Presiona y libera BOOT. El code.py de V1 envía BOOT,PRESSED / BOOT,RELEASED.'
-      : 'El code.py de V2 no transmite eventos BOOT: solo cambia si el firmware envía BOOT,PRESSED / BOOT,RELEASED.';
+      ? lang === 'en'
+        ? 'Press the BOOT button on the board to test it.'
+        : 'Presiona el botón BOOT en la placa para probarlo.'
+      : lang === 'en'
+        ? 'Available when your program sends BOOT button events.'
+        : 'Disponible si tu programa envía eventos del botón BOOT.';
 
   const openCfgModal = () => {
     setDraftNames([...cfg.names]);
@@ -1775,13 +1797,18 @@ export const SumobotSensorsView: React.FC<SumobotSensorsViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Configuración de SumoBot Sensores"
+          onClick={() => setCfgModalOpen(false)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-xl">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-xl"
+          >
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-bold">Configuración · SumoBot {spec.nombre}</h3>
               <button
                 type="button"
+                aria-label={lang === 'en' ? 'Close configuration' : 'Cerrar configuración'}
                 onClick={() => setCfgModalOpen(false)}
                 className="p-1 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               >

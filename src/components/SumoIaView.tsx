@@ -548,6 +548,8 @@ export const SumoIaView: React.FC<SumoIaViewProps> = ({
               </h1>
               <HelpTip
                 align="left"
+                placement="bottom"
+                lang={lang}
                 title={isEs ? '¿Cómo funciona Sumo IA?' : 'How does Sumo AI work?'}
                 body={
                   isEs

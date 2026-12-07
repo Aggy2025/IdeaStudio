@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Blocks, Brain, Play, Sparkles, Usb, X } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 
@@ -17,6 +17,15 @@ export const QuickStartModal: React.FC<QuickStartModalProps> = ({
   onOpenAiTrainer,
   lang,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   const isEs = lang === 'es';
 
@@ -73,9 +82,13 @@ export const QuickStartModal: React.FC<QuickStartModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEs ? 'Guía rápida de IdeaStudio' : 'IdeaStudio Quick Start Guide'}
+      onClick={onClose}
       className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 shadow-2xl overflow-hidden">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 shadow-2xl overflow-hidden"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
