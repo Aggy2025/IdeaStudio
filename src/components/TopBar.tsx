@@ -2,24 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BookOpen,
-  Bot,
   Brain,
   Camera,
   Check,
   Code2,
   Compass,
   Cpu,
-  ExternalLink,
   Gamepad2,
-  Github,
-  HelpCircle,
-  Moon,
-  Play,
-  Save,
   Search,
-  Square,
-  Sun,
-  Usb,
   X,
 } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
@@ -36,16 +26,7 @@ interface TopBarProps {
   onSelectSection: (section: AppSection) => void;
   onSelectPreset?: (presetId: string) => void;
   onSelectDoc?: (docId: string) => void;
-  isConnected: boolean;
-  onToggleConnect: () => void;
-  onSaveFile: () => void;
-  onRunCode: () => void;
-  onStopCode: () => void;
-  darkMode: boolean;
-  onToggleDarkMode: () => void;
   lang: LangCode;
-  onToggleLang: () => void;
-  onOpenGuide: () => void;
 }
 
 const SECTION_ICONS: Record<AppSection, React.ComponentType<{ className?: string }>> = {
@@ -63,16 +44,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectSection,
   onSelectPreset,
   onSelectDoc,
-  isConnected,
-  onToggleConnect,
-  onSaveFile,
-  onRunCode,
-  onStopCode,
-  darkMode,
-  onToggleDarkMode,
   lang,
-  onToggleLang,
-  onOpenGuide,
 }) => {
   const isEs = lang === 'es';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -399,131 +371,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </div>
               )}
 
-              {/* Quick Utility Actions */}
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  {activeSection === 'workspace' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onRunCode();
-                          closeMenu();
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>{isEs ? 'Correr' : 'Run'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onStopCode();
-                          closeMenu();
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700"
-                      >
-                        <Square className="w-3.5 h-3.5 fill-current" />
-                        <span>{isEs ? 'Parar' : 'Stop'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSaveFile();
-                          closeMenu();
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        <Save className="w-3.5 h-3.5 text-sky-600" />
-                        <span>{isEs ? 'Guardar' : 'Save'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onToggleConnect();
-                          closeMenu();
-                        }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-white ${
-                          isConnected ? 'bg-emerald-600' : 'bg-sky-600'
-                        }`}
-                      >
-                        <Usb className="w-3.5 h-3.5" />
-                        <span>
-                          {isConnected
-                            ? isEs
-                              ? 'Desconectar USB'
-                              : 'Disconnect USB'
-                            : isEs
-                              ? 'Conectar USB'
-                              : 'Connect USB'}
-                        </span>
-                      </button>
-                    </>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenGuide();
-                      closeMenu();
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300"
-                  >
-                    <HelpCircle className="w-3.5 h-3.5" />
-                    <span>{isEs ? 'Guía rápida' : 'Quick guide'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onToggleDarkMode}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                    <span>
-                      {darkMode
-                        ? isEs
-                          ? 'Claro'
-                          : 'Light'
-                        : isEs
-                          ? 'Oscuro'
-                          : 'Dark'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onToggleLang}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    <span>{lang.toUpperCase()}</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
-                  <a
-                    href="https://github.com/Universidad-Cenfotec/Sumobot"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100"
-                  >
-                    <Github className="w-3.5 h-3.5" />
-                    <span>GitHub</span>
-                    <ExternalLink className="w-3 h-3 opacity-60" />
-                  </a>
-                  <a
-                    href="https://chatgpt.com/g/g-6863f71f27b8819192a51ed05df367b0-asistente-de-programacion-sumobot-cenfotec"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 hover:underline"
-                  >
-                    <Bot className="w-3.5 h-3.5" />
-                    <span>{isEs ? 'Asistente GPT' : 'GPT Assistant'}</span>
-                  </a>
-                </div>
-              </div>
             </div>
           </div>
         </div>

@@ -1161,16 +1161,7 @@ export default function App() {
           setRequestedDocId(docId);
           setActiveSection('docs');
         }}
-        isConnected={isConnected}
-        onToggleConnect={handleToggleConnect}
-        onSaveFile={handleSaveActiveFile}
-        onRunCode={isConnected ? handleRunOnDevice : handleStartSim}
-        onStopCode={handleStopDevice}
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((d) => !d)}
         lang={lang}
-        onToggleLang={() => setLang((l) => (l === 'es' ? 'en' : 'es'))}
-        onOpenGuide={() => setQuickStartOpen(true)}
       />
 
       {connectionNotice && (() => {
