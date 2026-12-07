@@ -8,6 +8,7 @@ interface FooterProps {
   activeSection: AppSection;
   onSelectSection: (section: AppSection) => void;
   onOpenGuide: () => void;
+  onOpenTournamentCheck: () => void;
   lang: LangCode;
 }
 
@@ -15,16 +16,17 @@ export const Footer: React.FC<FooterProps> = ({
   activeSection,
   onSelectSection,
   onOpenGuide,
+  onOpenTournamentCheck,
   lang,
 }) => {
   const isEs = lang === 'es';
   const t = getCopy(lang);
 
   const quickLinks: Array<{ id: AppSection; label: string }> = [
+    { id: 'home', label: isEs ? 'Inicio' : 'Home' },
+    { id: 'learn', label: isEs ? 'Aprender' : 'Learn' },
     { id: 'workspace', label: t.navWorkspace },
-    { id: 'sensors', label: t.navSensors },
-    { id: 'sumoia', label: t.navSumoIa },
-    { id: 'sumoweb', label: t.navSumoWeb },
+    { id: 'lab', label: isEs ? 'Laboratorio' : 'Laboratory' },
     { id: 'docs', label: t.navDocs },
   ];
 
@@ -42,8 +44,8 @@ export const Footer: React.FC<FooterProps> = ({
           </span>
           <span>
             {isEs
-              ? 'Robótica educativa · Universidad CENFOTEC (IdeaBoard · SumoBot V1/V2)'
-              : 'Educational Robotics · Universidad CENFOTEC (IdeaBoard · SumoBot V1/V2)'}
+              ? 'Robótica educativa · Universidad CENFOTEC (IdeaBoard · SumoBot)'
+              : 'Educational Robotics · Universidad CENFOTEC (IdeaBoard · SumoBot)'}
           </span>
         </div>
 

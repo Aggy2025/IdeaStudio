@@ -2,12 +2,10 @@ import type { LangCode } from '../blockly/sumobotBlocks';
 import type { BlocklyPreset, DocChapter } from '../workspace/presets';
 
 export type AppSection =
+  | 'home'
+  | 'learn'
   | 'workspace'
-  | 'sensors'
-  | 'rover'
-  | 'knn'
-  | 'sumoia'
-  | 'sumoweb'
+  | 'lab'
   | 'docs';
 
 export interface NavSectionMeta {
@@ -21,8 +19,24 @@ export interface NavSectionMeta {
 
 export const NAV_SECTIONS: NavSectionMeta[] = [
   {
+    id: 'home',
+    labelEs: 'Inicio',
+    labelEn: 'Home',
+    descEs: 'Pantalla de bienvenida y accesos rápidos para empezar en Sumobot.',
+    descEn: 'Welcome screen and quick access to get started with Sumobot.',
+    keywords: ['inicio', 'home', 'empezar', 'bienvenida', 'start'],
+  },
+  {
+    id: 'learn',
+    labelEs: 'Aprender',
+    labelEn: 'Learn',
+    descEs: 'Ruta pedagógica por niveles, misiones oficiales y glosario interactivo.',
+    descEn: 'Level-based pedagogical path, official missions, and interactive glossary.',
+    keywords: ['aprender', 'learn', 'misiones', 'missions', 'niveles', 'levels', 'guia'],
+  },
+  {
     id: 'workspace',
-    labelEs: 'Espacio de Trabajo',
+    labelEs: 'Programar',
     labelEn: 'Workspace',
     descEs: 'Bloques IdeaScratch, código CircuitPython, consola y simulador del Dojo.',
     descEn: 'IdeaScratch blocks, CircuitPython editor, console, and Dojo simulator.',
@@ -30,6 +44,7 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
       'espacio',
       'trabajo',
       'workspace',
+      'programar',
       'bloques',
       'blocks',
       'blockly',
@@ -47,12 +62,14 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     ],
   },
   {
-    id: 'sensors',
-    labelEs: 'Sensores',
-    labelEn: 'Sensors',
-    descEs: 'Lectura en vivo por USB de infrarrojos, ultrasonido, color e IMU.',
-    descEn: 'Live USB readout for IR, ultrasonic, color, and IMU sensors.',
+    id: 'lab',
+    labelEs: 'Laboratorio',
+    labelEn: 'Laboratory',
+    descEs: 'Lectura de sensores en vivo, calibración PDI, entrenador IA (KNN) y Sumo IA.',
+    descEn: 'Live sensor readings, PDI calibration, AI trainer (KNN), and Sumo AI.',
     keywords: [
+      'laboratorio',
+      'lab',
       'sensores',
       'sensors',
       'usb',
@@ -63,102 +80,38 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
       'infrarrojo',
       'color',
       'imu',
-      'boot',
-      'diagnostico',
-      'v1',
-      'v2',
-    ],
-  },
-  {
-    id: 'rover',
-    labelEs: 'Calibración PDI',
-    labelEn: 'PDI Calibration',
-    descEs: 'Brújula, control de rumbo recto con giroscopio y ajuste KP/KD/KI.',
-    descEn: 'Compass heading control with gyroscope stabilization and KP/KD/KI tuning.',
-    keywords: [
       'calibracion',
       'pdi',
       'pid',
       'calibration',
       'brujula',
       'compass',
-      'rumbo',
-      'heading',
       'giroscopio',
       'gyro',
-      'imu',
-      'rover',
-      'secuencia',
-    ],
-  },
-  {
-    id: 'knn',
-    labelEs: 'Entrenador IA',
-    labelEn: 'AI Trainer',
-    descEs: 'Enseña al robot a reconocer golpes, giros y vibraciones con ejemplos (KNN).',
-    descEn: 'Teach your robot to recognize impacts, turns, and vibration using KNN examples.',
-    keywords: [
       'entrenador',
       'ia',
       'ai',
       'trainer',
       'knn',
       'vecinos',
-      'imu',
       'acelerometro',
       'impacto',
       'vibracion',
-      'machine learning',
-      'aprendizaje',
-    ],
-  },
-  {
-    id: 'sumoia',
-    labelEs: 'Sumo IA',
-    labelEn: 'Sumo AI',
-    descEs: 'Controla el Sumobot por Bluetooth usando señas con tu cámara y Teachable Machine.',
-    descEn: 'Control your Sumobot over Bluetooth using camera gestures and Teachable Machine.',
-    keywords: [
-      'sumo',
-      'ia',
-      'ai',
       'camara',
       'camera',
       'teachable',
       'machine',
       'gestos',
-      'tarjetas',
-      'vision',
       'bluetooth',
       'ble',
-      'ideasense',
-    ],
-  },
-  {
-    id: 'sumoweb',
-    labelEs: 'Control BLE',
-    labelEn: 'BLE Remote',
-    descEs: 'Control remoto Bluetooth en vivo con botones, teclado y velocidad regulable.',
-    descEn: 'Live Bluetooth remote control with directional pad, keyboard, and speed slider.',
-    keywords: [
       'control',
-      'ble',
-      'bluetooth',
       'remoto',
-      'remote',
-      'sumoweb',
-      'sumo web',
-      'teclado',
-      'flechas',
-      'wasd',
-      'velocidad',
-      'manejar',
     ],
   },
   {
     id: 'docs',
-    labelEs: 'Documentación',
-    labelEn: 'Documents',
+    labelEs: 'Ayuda',
+    labelEn: 'Help & Docs',
     descEs: 'Manual técnico, mapa de pines de IdeaBoard y guías de programación.',
     descEn: 'Technical manual, IdeaBoard pinout reference, and programming guides.',
     keywords: [
@@ -184,21 +137,22 @@ export interface ResponsiveSearchResults {
   docs: DocChapter[];
 }
 
-export function normalizeSearchText(value: string): string {
-  return value
+export function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
     .trim();
 }
 
 export function searchResponsiveMenu(
-  query: string,
+  rawQuery: string,
   lang: LangCode,
   presets: BlocklyPreset[],
   docs: DocChapter[],
 ): ResponsiveSearchResults {
-  const q = normalizeSearchText(query);
+  const q = normalizeSearchText(rawQuery);
+
   if (!q) {
     return {
       sections: NAV_SECTIONS,
@@ -207,51 +161,35 @@ export function searchResponsiveMenu(
     };
   }
 
-  const tokens = q.split(/\s+/).filter(Boolean);
-  const matchesAll = (haystack: string) => {
-    const norm = normalizeSearchText(haystack);
-    return tokens.every((tok) => norm.includes(tok));
-  };
+  const matchingSections = NAV_SECTIONS.filter((sec) => {
+    const label = normalizeSearchText(lang === 'es' ? sec.labelEs : sec.labelEn);
+    const desc = normalizeSearchText(lang === 'es' ? sec.descEs : sec.descEn);
+    const matchesKeyword = sec.keywords.some((kw) => normalizeSearchText(kw).includes(q));
+    return label.includes(q) || desc.includes(q) || matchesKeyword;
+  });
 
-  const sections = NAV_SECTIONS.filter((sec) =>
-    matchesAll(
-      [
-        sec.labelEs,
-        sec.labelEn,
-        sec.descEs,
-        sec.descEn,
-        ...sec.keywords,
-      ].join(' '),
-    ),
-  );
+  const matchingPresets = presets.filter((p) => {
+    const title = normalizeSearchText(lang === 'es' ? p.titleEs : p.titleEn);
+    const summary = normalizeSearchText(lang === 'es' ? p.summaryEs : p.summaryEn);
+    return title.includes(q) || summary.includes(q);
+  });
 
-  const matchedPresets = presets
-    .filter((p) =>
-      matchesAll(
-        lang === 'es'
-          ? `${p.titleEs} ${p.summaryEs} ${p.titleEn}`
-          : `${p.titleEn} ${p.summaryEn} ${p.titleEs}`,
-      ),
-    )
-    .slice(0, 6);
-
-  const matchedDocs = docs
-    .filter((d) =>
-      matchesAll(
-        [
-          d.titleEs,
-          d.titleEn,
-          d.subtitleEs,
-          d.subtitleEn,
-          ...d.sections.map((s) => `${s.headingEs} ${s.headingEn}`),
-        ].join(' '),
-      ),
-    )
-    .slice(0, 6);
+  const matchingDocs = docs.filter((d) => {
+    const title = normalizeSearchText(lang === 'es' ? d.titleEs : d.titleEn);
+    const subtitle = normalizeSearchText(lang === 'es' ? d.subtitleEs : d.subtitleEn);
+    const inSections = d.sections.some(
+      (s) =>
+        normalizeSearchText(s.headingEs).includes(q) ||
+        normalizeSearchText(s.headingEn).includes(q) ||
+        normalizeSearchText(s.bodyEs).includes(q) ||
+        normalizeSearchText(s.bodyEn).includes(q)
+    );
+    return title.includes(q) || subtitle.includes(q) || inSections;
+  });
 
   return {
-    sections,
-    presets: matchedPresets,
-    docs: matchedDocs,
+    sections: matchingSections,
+    presets: matchingPresets,
+    docs: matchingDocs,
   };
 }

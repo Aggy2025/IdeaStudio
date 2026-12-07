@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   BookOpen,
-  Brain,
-  Camera,
   Check,
   Code2,
-  Compass,
   Cpu,
-  Gamepad2,
+  FlaskConical,
+  GraduationCap,
+  Home,
   Search,
   X,
 } from 'lucide-react';
@@ -30,12 +28,10 @@ interface TopBarProps {
 }
 
 const SECTION_ICONS: Record<AppSection, React.ComponentType<{ className?: string }>> = {
+  home: Home,
+  learn: GraduationCap,
   workspace: Code2,
-  sensors: Activity,
-  rover: Compass,
-  knn: Brain,
-  sumoia: Camera,
-  sumoweb: Gamepad2,
+  lab: FlaskConical,
   docs: BookOpen,
 };
 
@@ -161,9 +157,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={() => {
-            onSelectSection('workspace');
+            onSelectSection('home');
             closeMenu();
           }}
+          title={isEs ? 'Volver al inicio' : 'Return to home'}
           className="group relative z-10 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 rounded-xl flex items-center gap-2.5 pr-1 py-1 transition-transform active:scale-[0.99]"
         >
           <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 via-sky-600 to-blue-700 text-white shadow-sm shadow-sky-600/30 ring-1 ring-inset ring-white/25 flex items-center justify-center transition-all group-hover:shadow-md group-hover:shadow-sky-500/35">

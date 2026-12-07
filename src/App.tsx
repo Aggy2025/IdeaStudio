@@ -40,8 +40,12 @@ import {
 import { DocumentsView } from './components/DocsAndFirmwareViews';
 import { FileExplorerPanel } from './components/FileExplorerPanel';
 import { Footer } from './components/Footer';
+import { HomeView } from './components/HomeView';
+import { LabView } from './components/LabView';
+import { LearnView } from './components/LearnView';
 import { PythonCodeEditor } from './components/PythonCodeEditor';
 import { QuickStartModal } from './components/QuickStartModal';
+import { TournamentCheckModal } from './components/TournamentCheckModal';
 import { RoverBleView } from './components/RoverBleView';
 import { KnnImuLabView } from './components/KnnImuLabView';
 import { SimulatorPanel, type SimViewMode } from './components/SimulatorPanel';
@@ -57,13 +61,15 @@ const STORAGE_KEY = 'ideastudio_workspace_v3';
 export default function App() {
   const [lang, setLang] = useState<LangCode>('es');
   const [darkMode, setDarkMode] = useState(false);
-  const [activeSection, setActiveSection] = useState<AppSection>('workspace');
+  const [activeSection, setActiveSection] = useState<AppSection>('home');
+  const [profile, setProfile] = useState<'student' | 'teacher'>('student');
   const [editorMode, setEditorMode] = useState<EditorMode>('split');
   const [showExplorer, setShowExplorer] = useState(true);
   const [showSimulator, setShowSimulator] = useState(true);
   const [examplesOpen, setExamplesOpen] = useState(false);
   const [beginnerMode, setBeginnerMode] = useState(false);
   const [quickStartOpen, setQuickStartOpen] = useState(false);
+  const [tournamentCheckOpen, setTournamentCheckOpen] = useState(false);
   const [requestedDocId, setRequestedDocId] = useState<string | null>(null);
 
   // Files state (localStorage persisted for local workspace; real board files load on USB connect)
@@ -1190,6 +1196,26 @@ export default function App() {
         );
       })()}
 
+      {activeSection === 'home' && (
+        <HomeView
+          onSelectSection={setActiveSection}
+          onOpenLearn={() => setActiveSection('learn')}
+          lang={lang}
+        />
+      )}
+
+      {activeSection === 'learn' && (
+        <LearnView
+          onSelectPreset={(presetId) => {
+            handleLoadBlocklyPreset(presetId);
+            setActiveSection('workspace');
+          }}
+          lang={lang}
+          profile={profile}
+          onToggleProfile={() => setProfile((p) => (p === 'student' ? 'teacher' : 'student'))}
+        />
+      )}
+
       {activeSection === 'workspace' && (
         <div className="flex-1 flex flex-col min-h-0">
           {/* Unified Workspace Toolbar */}
@@ -1658,71 +1684,11 @@ export default function App() {
         </div>
       )}
 
-      {activeSection === 'sensors' && (
-        <SumobotSensorsView
+      {activeSection === 'lab' && (
+        <LabView
           lang={lang}
-          darkMode={darkMode}
-          isWorkspaceSerialConnected={isConnected}
-          onReleaseWorkspaceSerial={async () => {
-            if (isConnected) {
-              await handleToggleConnect();
-            }
-          }}
-        />
-      )}
-
-      {activeSection === 'rover' && (
-        <RoverBleView
-          lang={lang}
-          darkMode={darkMode}
-          isWorkspaceSerialConnected={isConnected}
-          onReleaseWorkspaceSerial={async () => {
-            if (isConnected) {
-              await handleToggleConnect();
-            }
-          }}
-        />
-      )}
-
-      {activeSection === 'knn' && (
-        <KnnImuLabView
-          lang={lang}
-          darkMode={darkMode}
-          isWorkspaceSerialConnected={isConnected}
-          onReleaseWorkspaceSerial={async () => {
-            if (isConnected) {
-              await handleToggleConnect();
-            }
-          }}
           onOpenSnippetInEditor={handleOpenDocSnippet}
-        />
-      )}
-
-      {activeSection === 'sumoia' && (
-        <SumoIaView
-          lang={lang}
-          darkMode={darkMode}
-          isWorkspaceSerialConnected={isConnected}
-          onReleaseWorkspaceSerial={async () => {
-            if (isConnected) {
-              await handleToggleConnect();
-            }
-          }}
-          onOpenSnippetInEditor={handleOpenDocSnippet}
-        />
-      )}
-
-      {activeSection === 'sumoweb' && (
-        <SumoWebView
-          lang={lang}
-          darkMode={darkMode}
-          isWorkspaceSerialConnected={isConnected}
-          onReleaseWorkspaceSerial={async () => {
-            if (isConnected) {
-              await handleToggleConnect();
-            }
-          }}
-          onOpenSnippetInEditor={handleOpenDocSnippet}
+          requestedDocId={requestedDocId}
         />
       )}
 
@@ -1738,6 +1704,7 @@ export default function App() {
         activeSection={activeSection}
         onSelectSection={setActiveSection}
         onOpenGuide={() => setQuickStartOpen(true)}
+        onOpenTournamentCheck={() => setTournamentCheckOpen(true)}
         lang={lang}
       />
 
@@ -1752,7 +1719,13 @@ export default function App() {
           setConsoleCollapsed(true);
           setShowSimulator(true);
         }}
-        onOpenAiTrainer={() => setActiveSection('knn')}
+        onOpenAiTrainer={() => setActiveSection('lab')}
+        lang={lang}
+      />
+
+      <TournamentCheckModal
+        open={tournamentCheckOpen}
+        onClose={() => setTournamentCheckOpen(false)}
         lang={lang}
       />
     </div>

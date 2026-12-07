@@ -360,6 +360,17 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
       {/* Stage */}
       {viewMode === 'dojo' && (
         <div className="flex flex-col items-center gap-2">
+          {/* Official 1 min 30s match countdown timer banner */}
+          <div className="w-full bg-slate-900 text-slate-100 px-3 py-1.5 rounded-lg flex items-center justify-between text-xs font-mono shadow-xs">
+            <span className="text-sky-400 font-bold uppercase tracking-wider text-[10px]">
+              {lang === 'es' ? 'Combate (Máx 1m 30s)' : 'Combat (Max 1m 30s)'}
+            </span>
+            <span className="font-extrabold text-emerald-400">
+              ⏱ {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) / 60)).padStart(2, '0')}:
+              {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) % 60)).padStart(2, '0')}
+            </span>
+          </div>
+
           <canvas
             ref={canvasRef}
             data-testid="sumobot-dojo-canvas"
