@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Search, ArrowUpRight, Copy, Check, BookOpen, Code2, Github, Bot, ExternalLink } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 import { SUMOBOT_DOCS, getCopy } from '../core/workspace/presets';
@@ -6,16 +6,25 @@ import { SUMOBOT_DOCS, getCopy } from '../core/workspace/presets';
 interface DocumentsViewProps {
   lang: LangCode;
   onOpenSnippetInEditor: (code: string, title: string) => void;
+  requestedDocId?: string | null;
 }
 
 export const DocumentsView: React.FC<DocumentsViewProps> = ({
   lang,
   onOpenSnippetInEditor,
+  requestedDocId,
 }) => {
   const t = getCopy(lang);
   const [query, setQuery] = useState('');
-  const [activeId, setActiveId] = useState(SUMOBOT_DOCS[0].id);
+  const [activeId, setActiveId] = useState(requestedDocId || SUMOBOT_DOCS[0].id);
   const [copiedSnippetIdx, setCopiedSnippetIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (requestedDocId) {
+      setQuery('');
+      setActiveId(requestedDocId);
+    }
+  }, [requestedDocId]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -48,9 +57,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex min-h-0 bg-slate-50 dark:bg-slate-950">
+    <div className="flex-1 flex flex-col md:flex-row min-h-0 bg-slate-50 dark:bg-slate-950">
       {/* Chapter List Sidebar */}
-      <aside className="w-80 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col gap-4 overflow-y-auto">
+      <aside className="w-full md:w-80 max-h-64 md:max-h-none shrink-0 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col gap-4 overflow-y-auto">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-sky-600" />
@@ -147,7 +156,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-8">
+      <main className="flex-1 overflow-y-auto p-4 md:p-8">
         <div className="max-w-3xl mx-auto space-y-8">
           {/* Header */}
           <div className="border-b border-slate-200 dark:border-slate-800 pb-5">

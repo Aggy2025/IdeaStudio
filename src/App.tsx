@@ -36,6 +36,7 @@ import {
 } from './components/ConsolePlotterPanel';
 import { DocumentsView } from './components/DocsAndFirmwareViews';
 import { FileExplorerPanel } from './components/FileExplorerPanel';
+import { Footer } from './components/Footer';
 import { PythonCodeEditor } from './components/PythonCodeEditor';
 import { QuickStartModal } from './components/QuickStartModal';
 import { RoverBleView } from './components/RoverBleView';
@@ -60,6 +61,7 @@ export default function App() {
   const [examplesOpen, setExamplesOpen] = useState(false);
   const [beginnerMode, setBeginnerMode] = useState(false);
   const [quickStartOpen, setQuickStartOpen] = useState(false);
+  const [requestedDocId, setRequestedDocId] = useState<string | null>(null);
 
   // Files state (localStorage persisted for local workspace; real board files load on USB connect)
   const [files, setFiles] = useState<WorkspaceFile[]>(() => {
@@ -1147,10 +1149,15 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-[100dvh] lg:h-screen w-full overflow-x-hidden lg:overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <TopBar
         activeSection={activeSection}
         onSelectSection={setActiveSection}
+        onSelectPreset={handleLoadBlocklyPreset}
+        onSelectDoc={(docId) => {
+          setRequestedDocId(docId);
+          setActiveSection('docs');
+        }}
         isConnected={isConnected}
         onToggleConnect={handleToggleConnect}
         onSaveFile={handleSaveActiveFile}
@@ -1375,10 +1382,10 @@ export default function App() {
           </div>
 
           {/* Main Workbench Body: Explorer (left) | Blocks/Code + Console (center) | Simulator (right) */}
-          <div className="flex-1 flex min-h-0 overflow-hidden">
+          <div className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden">
             {/* Left Sidebar: IdeaCode File Explorer */}
             {showExplorer && (
-              <div className="w-56 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col min-h-0">
+              <div className="w-full lg:w-56 h-56 lg:h-auto shrink-0 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col min-h-0">
                 <FileExplorerPanel
                   files={files}
                   activeFileId={activeFileId}
@@ -1401,14 +1408,14 @@ export default function App() {
 
             {/* Center Editor + Bottom Console/Plotter */}
             <div className="flex-1 flex flex-col min-w-0 min-h-0">
-              <div className="flex-1 flex min-h-0 overflow-hidden">
+              <div className="flex-none lg:flex-1 flex flex-col md:flex-row lg:min-h-0 overflow-hidden">
                 {(editorMode === 'blocks' || editorMode === 'split') && (
                   <div
                     className={`${
                       editorMode === 'split'
-                        ? 'w-[52%] border-r border-slate-200 dark:border-slate-800'
-                        : 'w-full'
-                    } h-full min-h-0`}
+                        ? 'w-full md:w-[52%] h-[360px] md:h-[420px] lg:h-full border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800'
+                        : 'w-full h-[400px] md:h-[460px] lg:h-full'
+                    } min-h-0`}
                   >
                     <BlocklyCanvas
                       lang={lang}
@@ -1424,8 +1431,10 @@ export default function App() {
                 {(editorMode === 'split' || editorMode === 'code') && (
                   <div
                     className={`${
-                      editorMode === 'split' ? 'w-[48%]' : 'w-full'
-                    } h-full min-h-0`}
+                      editorMode === 'split'
+                        ? 'w-full md:w-[48%] h-[320px] md:h-[420px] lg:h-full'
+                        : 'w-full h-[380px] md:h-[460px] lg:h-full'
+                    } min-h-0`}
                   >
                     <PythonCodeEditor
                       files={openTabs.length > 0 ? openTabs : [files[0]]}
@@ -1472,7 +1481,7 @@ export default function App() {
 
             {/* Right Sidebar: Sumobot Dojo & IdeaBoard Simulator */}
             {showSimulator && (
-              <aside className="w-[292px] shrink-0 border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col min-h-0">
+              <aside className="w-full lg:w-[292px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col min-h-0">
                 <div className="h-9 shrink-0 px-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1667,8 +1676,19 @@ export default function App() {
       )}
 
       {activeSection === 'docs' && (
-        <DocumentsView lang={lang} onOpenSnippetInEditor={handleOpenDocSnippet} />
+        <DocumentsView
+          lang={lang}
+          onOpenSnippetInEditor={handleOpenDocSnippet}
+          requestedDocId={requestedDocId}
+        />
       )}
+
+      <Footer
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        onOpenGuide={() => setQuickStartOpen(true)}
+        lang={lang}
+      />
 
       <QuickStartModal
         open={quickStartOpen}
