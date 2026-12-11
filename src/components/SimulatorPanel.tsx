@@ -1,5 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Square, RotateCcw } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Code2,
+  Crosshair,
+  Gamepad2,
+  Play,
+  RotateCcw,
+  Square,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 import { explainRobotBehavior } from '../core/pedagogy/learningHelpers';
 import {
@@ -8,12 +21,37 @@ import {
   type StartingMode,
   type SimulatorHardwareState,
 } from '../core/simulator/sumobotEngine';
+import {
+  createInitialTournamentState,
+  type ManualDriveInput,
+  type SimControlMode,
+  type TournamentMatchState,
+} from '../core/simulator/tournamentMatch';
 import { getCopy } from '../core/workspace/presets';
 import { HelpTip } from './HelpTip';
 
 export type SimViewMode = 'dojo' | 'board' | 'explorer';
 
 const EXPLORER_LED_IDS = Array.from({ length: 25 }, (_, i) => `path${34 + i * 2}`);
+
+interface SkidMark {
+  x: number;
+  y: number;
+  angle: number;
+  alpha: number;
+  width: number;
+}
+
+interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  size: number;
+  life: number;
+  maxLife: number;
+}
 
 function computeColorSwatch(rgb: [number, number, number]): string {
   const m = Math.max(rgb[0], rgb[1], rgb[2]) || 1;
@@ -28,6 +66,12 @@ interface SimulatorPanelProps {
   startingMode: StartingMode;
   viewMode?: SimViewMode;
   onChangeViewMode?: (mode: SimViewMode) => void;
+  tournament?: TournamentMatchState;
+  simControlMode?: SimControlMode;
+  manualInput?: ManualDriveInput;
+  onChangeSimControlMode?: (mode: SimControlMode) => void;
+  onManualControlChange?: (patch: Partial<ManualDriveInput>) => void;
+  onResetTournament?: () => void;
   onStartSim: () => void;
   onStopSim: () => void;
   onResetSim: () => void;
@@ -44,6 +88,9 @@ interface SimulatorPanelProps {
   lang: LangCode;
 }
 
+const DEFAULT_TOURNAMENT = createInitialTournamentState();
+const DEFAULT_MANUAL_INPUT: ManualDriveInput = { forward: 0, turn: 0, turbo: false };
+
 export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
   hardware,
   simRunning,
@@ -51,6 +98,12 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
   startingMode,
   viewMode: controlledViewMode,
   onChangeViewMode,
+  tournament = DEFAULT_TOURNAMENT,
+  simControlMode = 'program',
+  manualInput = DEFAULT_MANUAL_INPUT,
+  onChangeSimControlMode,
+  onManualControlChange,
+  onResetTournament,
   onStartSim,
   onStopSim,
   onResetSim,
@@ -77,6 +130,10 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const explorerObjRef = useRef<HTMLObjectElement | null>(null);
+  const skidMarksRef = useRef<SkidMark[]>([]);
+  const sparksRef = useRef<Spark[]>([]);
+  const lastSimTimeRef = useRef<number>(Date.now());
+  const prevCollisionRef = useRef<boolean>(false);
 
   const syncExplorerLeds = () => {
     const obj = explorerObjRef.current;
@@ -122,22 +179,99 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const size = 280;
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
+    const size = 320;
+    const targetW = Math.round(size * dpr);
+    const targetH = Math.round(size * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const now = Date.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastSimTimeRef.current) / 1000));
+    lastSimTimeRef.current = now;
 
     const scale = size / DOJO_SPECS.matSizeCm;
     const cx = size / 2;
     const cy = size / 2;
     const toPx = (cm: number) => cm * scale;
 
-    ctx.fillStyle = '#0f172a';
+    const rx = cx + toPx(hardware.robot.x);
+    const ry = cy + toPx(hardware.robot.y);
+    const rHeading = hardware.robot.heading;
+
+    // 1. Tire skid marks (Rubber tracks left on tournament mat)
+    const isMoving = Math.abs(hardware.motor1) > 0.08 || Math.abs(hardware.motor2) > 0.08;
+    if (isMoving && simRunning) {
+      const cosH = Math.cos(rHeading);
+      const sinH = Math.sin(rHeading);
+      const wheelSpan = toPx(4.8);
+      const wheelBack = -toPx(3.2);
+
+      const lwX = rx + cosH * wheelBack - sinH * wheelSpan;
+      const lwY = ry + sinH * wheelBack + cosH * wheelSpan;
+      const rwX = rx + cosH * wheelBack + sinH * wheelSpan;
+      const rwY = ry + sinH * wheelBack - cosH * wheelSpan;
+
+      const skidAlpha = Math.min(0.35, (Math.abs(hardware.motor1) + Math.abs(hardware.motor2)) * 0.2);
+      skidMarksRef.current.push({ x: lwX, y: lwY, angle: rHeading, alpha: skidAlpha, width: toPx(1.8) });
+      skidMarksRef.current.push({ x: rwX, y: rwY, angle: rHeading, alpha: skidAlpha, width: toPx(1.8) });
+    }
+
+    skidMarksRef.current.forEach((m) => {
+      m.alpha *= 0.988;
+    });
+    skidMarksRef.current = skidMarksRef.current.filter((m) => m.alpha > 0.02).slice(-60);
+
+    // 2. Collision detection between player and opponent
+    let isColliding = false;
+    let colX = 0;
+    let colY = 0;
+    if (hardware.opponent.active) {
+      const ox = cx + toPx(hardware.opponent.x);
+      const oy = cy + toPx(hardware.opponent.y);
+      const distPx = Math.hypot(rx - ox, ry - oy);
+      const contactDistPx = toPx(DOJO_SPECS.robotRadiusCm + DOJO_SPECS.opponentRadiusCm);
+      if (distPx <= contactDistPx + 4) {
+        isColliding = true;
+        colX = (rx + ox) / 2;
+        colY = (ry + oy) / 2;
+
+        const sparkCount = prevCollisionRef.current ? 3 : 8;
+        for (let i = 0; i < sparkCount; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 30 + Math.random() * 90;
+          sparksRef.current.push({
+            x: colX,
+            y: colY,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            color: Math.random() > 0.35 ? '#fef08a' : '#f97316',
+            size: 1.5 + Math.random() * 2,
+            life: 1,
+            maxLife: 0.18 + Math.random() * 0.22,
+          });
+        }
+      }
+    }
+    prevCollisionRef.current = isColliding;
+
+    sparksRef.current.forEach((s) => {
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.life -= dt / s.maxLife;
+    });
+    sparksRef.current = sparksRef.current.filter((s) => s.life > 0);
+
+    // 3. Dark Arena Surrounding Floor
+    ctx.fillStyle = '#080b12';
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    // Floor Technical Grid
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
     ctx.lineWidth = 1;
-    for (let g = -40; g <= 40; g += 10) {
+    for (let g = -45; g <= 45; g += 15) {
       const p = cx + toPx(g);
       ctx.beginPath();
       ctx.moveTo(p, 0);
@@ -149,29 +283,146 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
       ctx.stroke();
     }
 
-    ctx.fillStyle = '#f8fafc';
+    // Safety zone dashed boundary
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, toPx(48), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Japanese Cardinal Marks (Higashi, Nishi, Kita, Minami)
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('東 E', cx + toPx(47.2), cy);
+    ctx.fillText('西 W', cx - toPx(47.2), cy);
+    ctx.fillText('北 N', cx, cy - toPx(47.2));
+    ctx.fillText('南 S', cx, cy + toPx(47.2));
+
+    // 4. Elevated 3D Dohyo Platform (Raised Platform Shadow & Rim)
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 7;
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 3, toPx(46.2), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Wooden/Anodized Beveled Platform Rim
+    const rimGrad = ctx.createRadialGradient(cx, cy, toPx(44.8), cx, cy, toPx(46.2));
+    rimGrad.addColorStop(0, '#475569');
+    rimGrad.addColorStop(0.5, '#1e293b');
+    rimGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = rimGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, toPx(46.2), 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. Official 5cm Tawashi White Border Ring (40cm to 45cm)
+    const tawashiGrad = ctx.createRadialGradient(cx, cy, toPx(40), cx, cy, toPx(45));
+    tawashiGrad.addColorStop(0, '#f1f5f9');
+    tawashiGrad.addColorStop(0.85, '#ffffff');
+    tawashiGrad.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = tawashiGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, toPx(DOJO_SPECS.outerRadiusCm), 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#111827';
+    // 6. Inner Combat Arena (Black Matte Rubber Surface - radius 40cm)
+    const matGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, toPx(DOJO_SPECS.innerRadiusCm));
+    matGrad.addColorStop(0, '#1a2234');
+    matGrad.addColorStop(0.65, '#111827');
+    matGrad.addColorStop(1, '#090d16');
+    ctx.fillStyle = matGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, toPx(DOJO_SPECS.innerRadiusCm), 0, Math.PI * 2);
     ctx.fill();
 
-    // Official 20cm Shikiri starting lines (10cm apart: x = -5cm and x = +5cm)
-    ctx.strokeStyle = 'rgba(217, 119, 6, 0.55)';
-    ctx.lineWidth = 2;
+    // Inner Tawashi boundary crisp edge
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(cx - toPx(5), cy - toPx(10));
-    ctx.lineTo(cx - toPx(5), cy + toPx(10));
-    ctx.moveTo(cx + toPx(5), cy - toPx(10));
-    ctx.lineTo(cx + toPx(5), cy + toPx(10));
+    ctx.arc(cx, cy, toPx(DOJO_SPECS.innerRadiusCm), 0, Math.PI * 2);
     ctx.stroke();
 
+    // Concentric lathe micro-texture on rubber
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+    ctx.lineWidth = 1;
+    [10, 20, 30, 38].forEach((rCm) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, toPx(rCm), 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // Center crosshair
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, cy);
+    ctx.lineTo(cx + 5, cy);
+    ctx.moveTo(cx, cy - 5);
+    ctx.lineTo(cx, cy + 5);
+    ctx.stroke();
+
+    // 7. Rubber Skid Marks Layer
+    skidMarksRef.current.forEach((m) => {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.angle);
+      ctx.fillStyle = `rgba(0, 0, 0, ${m.alpha})`;
+      ctx.fillRect(-toPx(1.2), -m.width / 2, toPx(2.4), m.width);
+      ctx.restore();
+    });
+
+    // 8. Official 20cm Shikiri-sen Starting Lines (10cm apart, 20cm long)
+    const shikiriY1 = cy - toPx(10);
+    const shikiriY2 = cy + toPx(10);
+    const shikiriW = toPx(1.8);
+
+    // Left Shikiri line (Player side)
+    ctx.save();
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = shikiriW;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - toPx(5), shikiriY1);
+    ctx.lineTo(cx - toPx(5), shikiriY2);
+    ctx.stroke();
+
+    // Specular highlight on tape
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.45)';
+    ctx.lineWidth = shikiriW * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(cx - toPx(5) - 0.4, shikiriY1 + 2);
+    ctx.lineTo(cx - toPx(5) - 0.4, shikiriY2 - 2);
+    ctx.stroke();
+
+    // Right Shikiri line (Opponent side)
+    ctx.strokeStyle = '#c2410c';
+    ctx.lineWidth = shikiriW;
+    ctx.beginPath();
+    ctx.moveTo(cx + toPx(5), shikiriY1);
+    ctx.lineTo(cx + toPx(5), shikiriY2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(254, 215, 170, 0.45)';
+    ctx.lineWidth = shikiriW * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(cx + toPx(5) - 0.4, shikiriY1 + 2);
+    ctx.lineTo(cx + toPx(5) - 0.4, shikiriY2 - 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 9. Robot Trajectory Trail
     if (hardware.trail.length > 1) {
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
       ctx.lineWidth = 1.5;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       hardware.trail.forEach((pt, idx) => {
         const px = cx + toPx(pt.x);
@@ -182,113 +433,512 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
       ctx.stroke();
     }
 
+    // 10. Opponent Sumobot ("RIVAL #02")
     if (hardware.opponent.active) {
       const ox = cx + toPx(hardware.opponent.x);
       const oy = cy + toPx(hardware.opponent.y);
+      const oHeading = hardware.opponent.heading;
+      const ow = toPx(13.5);
+      const oh = toPx(12);
+
       ctx.save();
       ctx.translate(ox, oy);
-      ctx.rotate(hardware.opponent.heading);
+      ctx.rotate(oHeading);
 
-      const ow = toPx(13);
-      ctx.fillStyle = hardware.opponentOutOfRing ? '#7f1d1d' : '#475569';
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.5;
+      // Opponent Drop Shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.beginPath();
-      ctx.roundRect(-ow / 2, -ow / 2, ow, ow, 4);
+      ctx.roundRect(-ow / 2 + 2, -oh / 2 + 3, ow, oh, 3);
+      ctx.fill();
+
+      // Rival Wheels (Black Silicone with Red Hubs)
+      const wheelW = toPx(6.5);
+      const wheelH = toPx(2.8);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-wheelW / 2, -oh / 2 - wheelH + 1, wheelW, wheelH, 1.5);
+      ctx.roundRect(-wheelW / 2, oh / 2 - 1, wheelW, wheelH, 1.5);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(ow / 2 - 2, -ow / 2 + 2, 4, ow - 4);
+      // Red Hub nuts on rival wheels
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(0, -oh / 2 - wheelH / 2 + 0.5, 1.5, 0, Math.PI * 2);
+      ctx.arc(0, oh / 2 + wheelH / 2 - 0.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rival Heavy Front Blade (Titanium Wedge with Hazard Stripes)
+      const bladeW = toPx(3.8);
+      const bladeGrad = ctx.createLinearGradient(ow / 2, 0, ow / 2 + bladeW, 0);
+      bladeGrad.addColorStop(0, '#475569');
+      bladeGrad.addColorStop(0.5, '#94a3b8');
+      bladeGrad.addColorStop(1, '#334155');
+      ctx.fillStyle = bladeGrad;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ow / 2, -oh * 0.46);
+      ctx.lineTo(ow / 2 + bladeW, -oh * 0.28);
+      ctx.lineTo(ow / 2 + bladeW, oh * 0.28);
+      ctx.lineTo(ow / 2, oh * 0.46);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Scraper leading edge
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(ow / 2 + bladeW, -oh * 0.28);
+      ctx.lineTo(ow / 2 + bladeW, oh * 0.28);
+      ctx.stroke();
+
+      // Rival Chassis Body
+      const rChassisGrad = ctx.createLinearGradient(-ow / 2, 0, ow / 2, 0);
+      rChassisGrad.addColorStop(0, hardware.opponentOutOfRing ? '#450a0a' : '#1e1b4b');
+      rChassisGrad.addColorStop(1, hardware.opponentOutOfRing ? '#7f1d1d' : '#881337');
+      ctx.fillStyle = rChassisGrad;
+      ctx.strokeStyle = hardware.opponentOutOfRing ? '#ef4444' : '#f43f5e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-ow / 2, -oh / 2, ow, oh, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Rival Identification Stencil
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('RIVAL 02', 0, 0);
+
+      // Rival Front Optical Sensor Eyes
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(ow / 2 - 2, -oh * 0.25, 2, 0, Math.PI * 2);
+      ctx.arc(ow / 2 - 2, oh * 0.25, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (hardware.opponentOutOfRing) {
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ow * 0.7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       ctx.restore();
     }
 
-    const rx = cx + toPx(hardware.robot.x);
-    const ry = cy + toPx(hardware.robot.y);
-    const coneRangeCm =
-      hardware.ultrasonicCm > 0 ? Math.min(45, hardware.ultrasonicCm + 7) : 42;
+    // 11. Player Sumobot
     ctx.save();
     ctx.translate(rx, ry);
-    ctx.rotate(hardware.robot.heading);
-    ctx.fillStyle =
-      hardware.ultrasonicCm > 0
-        ? 'rgba(239, 68, 68, 0.18)'
-        : 'rgba(56, 189, 248, 0.12)';
+    ctx.rotate(rHeading);
+
+    // Ultrasonic Sonar Radar Cone & Dynamic Wavefront Arcs
+    const coneRangeCm =
+      hardware.ultrasonicCm > 0 ? Math.min(48, hardware.ultrasonicCm + 7) : 42;
+    const coneRangePx = toPx(coneRangeCm);
+    const halfAngle = 0.32;
+
+    const sonarGrad = ctx.createRadialGradient(toPx(6), 0, 0, toPx(6), 0, coneRangePx);
+    if (hardware.ultrasonicCm > 0) {
+      sonarGrad.addColorStop(0, 'rgba(239, 68, 68, 0.28)');
+      sonarGrad.addColorStop(0.7, 'rgba(239, 68, 68, 0.14)');
+      sonarGrad.addColorStop(1, 'rgba(239, 68, 68, 0.01)');
+    } else {
+      sonarGrad.addColorStop(0, 'rgba(56, 189, 248, 0.18)');
+      sonarGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.08)');
+      sonarGrad.addColorStop(1, 'rgba(56, 189, 248, 0.01)');
+    }
+    ctx.fillStyle = sonarGrad;
     ctx.beginPath();
     ctx.moveTo(toPx(6), 0);
-    ctx.arc(0, 0, toPx(coneRangeCm), -0.28, 0.28);
+    ctx.arc(0, 0, coneRangePx, -halfAngle, halfAngle);
     ctx.closePath();
     ctx.fill();
 
-    const rw = toPx(14);
-    const rh = toPx(12);
+    // Dynamic Expanding Acoustic Wavefront Arcs (Sonar Pulse)
+    const wavePhase = (now / 280) % 1;
+    ctx.strokeStyle =
+      hardware.ultrasonicCm > 0 ? 'rgba(239, 68, 68, 0.55)' : 'rgba(56, 189, 248, 0.4)';
+    ctx.lineWidth = 1.2;
+    for (let w = 0; w < 3; w++) {
+      const wRadius = toPx(6) + ((wavePhase + w / 3) % 1) * (coneRangePx - toPx(6));
+      ctx.beginPath();
+      ctx.arc(0, 0, wRadius, -halfAngle * 0.85, halfAngle * 0.85);
+      ctx.stroke();
+    }
 
-    // Tracks / Wheels
-    ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = '#334155';
+    const rw = toPx(13.8);
+    const rh = toPx(11.8);
+
+    // Chassis Drop Shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.roundRect(-rw / 2 + 2, -rh / 2 + 3, rw, rh, 3);
+    ctx.fill();
+
+    // High-Traction Orange Silicone Racing Tires
+    const tireW = toPx(6.6);
+    const tireH = toPx(2.9);
+    const tireYTop = -rh / 2 - tireH + 1.2;
+    const tireYBottom = rh / 2 - 1.2;
+
+    const tireGrad = ctx.createLinearGradient(0, tireYTop, 0, tireYTop + tireH);
+    tireGrad.addColorStop(0, '#ea580c');
+    tireGrad.addColorStop(0.5, '#f97316');
+    tireGrad.addColorStop(1, '#c2410c');
+
+    ctx.fillStyle = tireGrad;
+    ctx.strokeStyle = '#9a3412';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(-rw * 0.45, -rh / 2 - 3, rw * 0.9, 3, 1.5);
-    ctx.roundRect(-rw * 0.45, rh / 2, rw * 0.9, 3, 1.5);
+    ctx.roundRect(-tireW / 2, tireYTop, tireW, tireH, 1.5);
+    ctx.roundRect(-tireW / 2, tireYBottom, tireW, tireH, 1.5);
     ctx.fill();
     ctx.stroke();
 
-    // Main Chassis Body
-    ctx.fillStyle = hardware.outOfRing ? '#991b1b' : '#1e293b';
-    ctx.strokeStyle = '#38bdf8';
+    // Tire tread grip lines
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.lineWidth = 1;
+    for (let tr = -tireW * 0.35; tr <= tireW * 0.35; tr += toPx(1.3)) {
+      ctx.beginPath();
+      ctx.moveTo(tr, tireYTop);
+      ctx.lineTo(tr, tireYTop + tireH);
+      ctx.moveTo(tr, tireYBottom);
+      ctx.lineTo(tr, tireYBottom + tireH);
+      ctx.stroke();
+    }
+
+    // Turned Aluminum Wheel Rim Center & Hub Bolt
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.roundRect(-tireW * 0.3, tireYTop + tireH * 0.25, tireW * 0.6, tireH * 0.5, 1);
+    ctx.roundRect(-tireW * 0.3, tireYBottom + tireH * 0.25, tireW * 0.6, tireH * 0.5, 1);
+    ctx.fill();
+    ctx.stroke();
+
+    // Hex Center Locknuts
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(0, tireYTop + tireH / 2, 1.2, 0, Math.PI * 2);
+    ctx.arc(0, tireYBottom + tireH / 2, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Front Stainless Steel Attack Wedge / Blade (La Pala)
+    const bladeExt = toPx(4);
+    const bladeGrad = ctx.createLinearGradient(rw / 2, 0, rw / 2 + bladeExt, 0);
+    bladeGrad.addColorStop(0, '#64748b');
+    bladeGrad.addColorStop(0.3, '#cbd5e1');
+    bladeGrad.addColorStop(0.7, '#f8fafc');
+    bladeGrad.addColorStop(1, '#94a3b8');
+
+    ctx.fillStyle = bladeGrad;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(rw / 2, -rh * 0.48);
+    ctx.lineTo(rw / 2 + bladeExt, -rh * 0.32);
+    ctx.lineTo(rw / 2 + bladeExt, rh * 0.32);
+    ctx.lineTo(rw / 2, rh * 0.48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Razor scraper leading edge highlight
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rw / 2 + bladeExt, -rh * 0.32);
+    ctx.lineTo(rw / 2 + bladeExt, rh * 0.32);
+    ctx.stroke();
+
+    // Countersunk mounting hex bolts for the blade
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.arc(rw / 2 + toPx(1.2), -rh * 0.22, 1.6, 0, Math.PI * 2);
+    ctx.arc(rw / 2 + toPx(1.2), rh * 0.22, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Carbon-Fiber / Anodized Chassis Plate
+    const chassisGrad = ctx.createLinearGradient(-rw / 2, 0, rw / 2, 0);
+    chassisGrad.addColorStop(0, hardware.outOfRing ? '#7f1d1d' : '#0b1120');
+    chassisGrad.addColorStop(0.5, hardware.outOfRing ? '#991b1b' : '#1e293b');
+    chassisGrad.addColorStop(1, hardware.outOfRing ? '#7f1d1d' : '#0f172a');
+
+    ctx.fillStyle = chassisGrad;
+    ctx.strokeStyle = hardware.outOfRing ? '#ef4444' : '#38bdf8';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.roundRect(-rw / 2, -rh / 2, rw, rh, 3);
+    ctx.roundRect(-rw / 2, -rh / 2, rw, rh, 3.5);
     ctx.fill();
     ctx.stroke();
 
-    // Front Stainless Steel Attack Wedge (Blade)
-    ctx.fillStyle = '#64748b';
-    ctx.strokeStyle = '#cbd5e1';
+    // Subtle Carbon Weave pattern
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(rw / 2, -rh * 0.45);
-    ctx.lineTo(rw / 2 + toPx(3.5), 0);
-    ctx.lineTo(rw / 2, rh * 0.45);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.strokeRect(-rw * 0.38, -rh * 0.38, rw * 0.76, rh * 0.76);
 
-    // Dual HC-SR04 Ultrasonic Sonar Eyes at front
-    ctx.fillStyle = '#cbd5e1';
+    // Dual HC-SR04 Ultrasonic Sonar Cylindrical Eyes
+    const eyeRadius = 3.2;
+    const eyeX = rw / 2 - 2;
+    const eyeYOffset = rh * 0.25;
+
+    ctx.fillStyle = '#e2e8f0';
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(rw / 2 - 2, -rh * 0.25, 2.5, 0, Math.PI * 2);
-    ctx.arc(rw / 2 - 2, rh * 0.25, 2.5, 0, Math.PI * 2);
+    ctx.arc(eyeX, -eyeYOffset, eyeRadius, 0, Math.PI * 2);
+    ctx.arc(eyeX, eyeYOffset, eyeRadius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // IdeaBoard / MCU in center
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(-rw * 0.2, -rh * 0.3, rw * 0.4, rh * 0.6);
-
-    // NeoPixel RGB LED indicator
-    const [pr, pg, pb] = hardware.pixel;
-    ctx.fillStyle = `rgb(${pr}, ${pg}, ${pb})`;
+    // Transducer acoustic mesh grill
+    ctx.fillStyle = '#0f172a';
     ctx.beginPath();
-    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+    ctx.arc(eyeX, -eyeYOffset, eyeRadius - 1, 0, Math.PI * 2);
+    ctx.arc(eyeX, eyeYOffset, eyeRadius - 1, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.lineWidth = 1;
+
+    // Specular glint
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.beginPath();
+    ctx.arc(eyeX - 1, -eyeYOffset - 1, 0.8, 0, Math.PI * 2);
+    ctx.arc(eyeX - 1, eyeYOffset - 1, 0.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // IdeaBoard ESP32 Core module
+    ctx.fillStyle = '#090d16';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.roundRect(-rw * 0.22, -rh * 0.3, rw * 0.44, rh * 0.6, 2);
+    ctx.fill();
     ctx.stroke();
 
+    // Active NeoPixel RGB LED with dynamic chassis reflection glow
+    const [pr, pg, pb] = hardware.pixel;
+    const hasColor = pr + pg + pb > 0;
+    const pColor = hasColor ? `rgb(${pr}, ${pg}, ${pb})` : '#38bdf8';
+
+    ctx.save();
+    ctx.shadowColor = pColor;
+    ctx.shadowBlur = hasColor ? 12 : 6;
+    ctx.fillStyle = pColor;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore(); // Exit Player Robot space
+
+    // 12. Target Crosshair / Lock-On Reticle on Opponent
+    if (hardware.opponent.active && hardware.ultrasonicCm > 0) {
+      const ox = cx + toPx(hardware.opponent.x);
+      const oy = cy + toPx(hardware.opponent.y);
+      const reticleR = toPx(DOJO_SPECS.opponentRadiusCm) + 5;
+      const rot = (now / 400) % (Math.PI * 2);
+
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.rotate(rot);
+
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 1.6;
+      const bLen = 0.4;
+      [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2].forEach((ang) => {
+        ctx.beginPath();
+        ctx.arc(0, 0, reticleR, ang - bLen, ang + bLen);
+        ctx.stroke();
+      });
+
+      ctx.beginPath();
+      ctx.moveTo(-reticleR * 0.5, 0);
+      ctx.lineTo(reticleR * 0.5, 0);
+      ctx.moveTo(0, -reticleR * 0.5);
+      ctx.lineTo(0, reticleR * 0.5);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // 13. 4 Optical IR Ground Sensors (Line Detectors)
     hardware.irSensors.forEach((s) => {
       const sx = cx + toPx(s.x);
       const sy = cy + toPx(s.y);
-      ctx.fillStyle = s.onWhite ? '#f59e0b' : '#10b981';
+
+      ctx.save();
+      if (s.onWhite) {
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.8)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 7.5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.shadowColor = '#10b981';
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(sx, sy, s.onWhite ? 4.5 : 3.2, 0, Math.PI * 2);
+      ctx.stroke();
     });
-  }, [hardware, viewMode]);
+
+    // 14. Dynamic Collision Sparks & Shockwaves
+    if (isColliding) {
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(colX, colY, 8 + Math.sin(now / 50) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    sparksRef.current.forEach((sp) => {
+      ctx.save();
+      ctx.strokeStyle = sp.color;
+      ctx.lineWidth = sp.size * sp.life;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(sp.x - sp.vx * 0.03, sp.y - sp.vy * 0.03);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 15. Official Referee Decision Banner Overlay
+    if (
+      tournament.matchWinner !== null ||
+      tournament.activeRoundOutcome !== null ||
+      hardware.opponentOutOfRing ||
+      hardware.outOfRing ||
+      hardware.elapsedSeconds >= 90
+    ) {
+      ctx.save();
+      const bW = size * 0.86;
+      const bH = 48;
+      const bX = cx - bW / 2;
+      const bY = cy - bH / 2;
+
+      let bannerBg = 'rgba(15, 23, 42, 0.92)';
+      let bannerBorder = '#38bdf8';
+      let title = '';
+      let sub = '';
+
+      if (tournament.matchWinner === 'player') {
+        bannerBg = 'rgba(6, 78, 59, 0.95)';
+        bannerBorder = '#fbbf24';
+        title =
+          lang === 'es'
+            ? `🏆 CAMPEÓN DEL TORNEO (${tournament.playerScore}-${tournament.rivalScore})`
+            : `🏆 TOURNAMENT CHAMPION (${tournament.playerScore}-${tournament.rivalScore})`;
+        sub =
+          lang === 'es'
+            ? 'Nihon-senbo al mejor de 3 completado'
+            : 'Best-of-3 Nihon-senbo match won';
+      } else if (tournament.matchWinner === 'rival') {
+        bannerBg = 'rgba(127, 29, 29, 0.95)';
+        bannerBorder = '#ef4444';
+        title =
+          lang === 'es'
+            ? `💥 DERROTA EN TORNEO (${tournament.playerScore}-${tournament.rivalScore})`
+            : `💥 TOURNAMENT DEFEAT (${tournament.playerScore}-${tournament.rivalScore})`;
+        sub =
+          lang === 'es'
+            ? 'El rival ganó el mejor de 3'
+            : 'Rival won the Best-of-3 series';
+      } else if (tournament.matchWinner === 'draw') {
+        bannerBg = 'rgba(30, 41, 59, 0.95)';
+        bannerBorder = '#94a3b8';
+        title =
+          lang === 'es'
+            ? `🤝 EMPATE FINAL (${tournament.playerScore}-${tournament.rivalScore})`
+            : `🤝 FINAL DRAW (${tournament.playerScore}-${tournament.rivalScore})`;
+        sub =
+          lang === 'es'
+            ? 'Serie igualada tras 3 rondas'
+            : 'Series tied after 3 rounds';
+      } else if (tournament.activeRoundOutcome === 'player_ippon' || hardware.opponentOutOfRing) {
+        bannerBg = 'rgba(6, 78, 59, 0.92)';
+        bannerBorder = '#10b981';
+        title =
+          lang === 'es'
+            ? `🥋 ¡IPPON! - RONDA ${tournament.roundNumber}`
+            : `🥋 IPPON! - ROUND ${tournament.roundNumber}`;
+        sub =
+          lang === 'es'
+            ? 'Rival expulsado — siguiente ronda...'
+            : 'Rival pushed out — next round...';
+      } else if (tournament.activeRoundOutcome === 'rival_ippon' || hardware.outOfRing) {
+        bannerBg = 'rgba(127, 29, 29, 0.92)';
+        bannerBorder = '#ef4444';
+        title =
+          lang === 'es'
+            ? `⚠️ ¡FUWA! - RONDA ${tournament.roundNumber}`
+            : `⚠️ FUWA! - ROUND ${tournament.roundNumber}`;
+        sub =
+          lang === 'es'
+            ? 'Robot salió del dohyo — siguiente ronda...'
+            : 'Robot left the ring — next round...';
+      } else {
+        bannerBg = 'rgba(30, 41, 59, 0.92)';
+        bannerBorder = '#94a3b8';
+        title = lang === 'es' ? '⏱ ¡HIKIWAKE! - EMPATE' : '⏱ HIKIWAKE! - DRAW';
+        sub =
+          lang === 'es'
+            ? 'Tiempo límite de 1m 30s agotado'
+            : '1m 30s match time limit reached';
+      }
+
+      ctx.fillStyle = bannerBg;
+      ctx.strokeStyle = bannerBorder;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(bX, bY, bW, bH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, cx, bY + 17);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(sub, cx, bY + 33);
+
+      ctx.restore();
+    }
+  }, [hardware, viewMode, simRunning, lang, tournament]);
 
   const [r, g, b] = hardware.pixel;
   const pixelColor = `rgb(${r}, ${g}, ${b})`;
@@ -360,23 +1010,304 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
       {/* Stage */}
       {viewMode === 'dojo' && (
         <div className="flex flex-col items-center gap-2">
-          {/* Official 1 min 30s match countdown timer banner */}
-          <div className="w-full bg-slate-900 text-slate-100 px-3 py-1.5 rounded-lg flex items-center justify-between text-xs font-mono shadow-xs">
-            <span className="text-sky-400 font-bold uppercase tracking-wider text-[10px]">
-              {lang === 'es' ? 'Combate (Máx 1m 30s)' : 'Combat (Max 1m 30s)'}
-            </span>
-            <span className="font-extrabold text-emerald-400">
-              ⏱ {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) / 60)).padStart(2, '0')}:
-              {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) % 60)).padStart(2, '0')}
-            </span>
+          {/* Control Mode Toggle: Código | Manual */}
+          {onChangeSimControlMode && (
+            <div
+              role="group"
+              aria-label={lang === 'es' ? 'Modo de control del Sumobot' : 'Sumobot control mode'}
+              className="w-full grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/60"
+            >
+              <button
+                type="button"
+                data-testid="sim-mode-program"
+                onClick={() => onChangeSimControlMode('program')}
+                className={`py-1 px-2 text-[11px] font-semibold rounded-md inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  simControlMode === 'program'
+                    ? 'bg-white text-sky-700 shadow-xs dark:bg-slate-900 dark:text-sky-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                <span>{lang === 'es' ? 'Tu Código' : 'Your Code'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="sim-mode-manual"
+                onClick={() => onChangeSimControlMode('manual')}
+                className={`py-1 px-2 text-[11px] font-semibold rounded-md inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  simControlMode === 'manual'
+                    ? 'bg-white text-amber-600 shadow-xs dark:bg-slate-900 dark:text-amber-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <Gamepad2 className="w-3.5 h-3.5" />
+                <span>{lang === 'es' ? 'Manual (Teclado)' : 'Manual Drive'}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Official Best-of-3 Nihon-senbo Scoreboard & Countdown */}
+          <div
+            data-testid="tournament-scoreboard"
+            className="w-full bg-slate-900 border border-slate-800 text-slate-100 px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-mono shadow-md"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1 text-sky-400 font-bold text-[10px] bg-sky-950/80 px-1.5 py-0.5 rounded border border-sky-800/60 whitespace-nowrap">
+                <span>{`R${tournament.roundNumber}/3`}</span>
+              </span>
+              <div className="flex items-center gap-1 text-[11px] font-extrabold whitespace-nowrap">
+                <span className="text-sky-300">{lang === 'es' ? 'Tú' : 'You'}</span>
+                <span data-testid="score-player" className="text-white tabular-nums">
+                  {tournament.playerScore}
+                </span>
+                <span className="text-slate-500">-</span>
+                <span data-testid="score-rival" className="text-white tabular-nums">
+                  {tournament.rivalScore}
+                </span>
+                <span className="text-rose-400">{lang === 'es' ? 'Rival' : 'CPU'}</span>
+              </div>
+              <div
+                className="hidden sm:flex items-center gap-1 shrink-0"
+                title="Nihon-senbo (Mejor de 3)"
+              >
+                {[0, 1, 2].map((idx) => {
+                  const res = tournament.roundHistory[idx];
+                  return (
+                    <span
+                      key={idx}
+                      className={`w-2 h-2 rounded-full border ${
+                        res === 'player_ippon'
+                          ? 'bg-emerald-400 border-emerald-300 shadow-[0_0_5px_rgba(52,211,153,0.7)]'
+                          : res === 'rival_ippon'
+                            ? 'bg-rose-500 border-rose-400'
+                            : res === 'draw'
+                              ? 'bg-amber-400 border-amber-300'
+                              : idx === tournament.roundNumber - 1 && tournament.matchWinner === null
+                                ? 'bg-sky-500/40 border-sky-400'
+                                : 'bg-slate-700 border-slate-600'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center font-extrabold text-emerald-400 whitespace-nowrap shrink-0">
+              <span className="tabular-nums tracking-wide">
+                ⏱ {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) / 60)).padStart(2, '0')}:
+                {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) % 60)).padStart(2, '0')}.
+                {String(Math.floor((Math.max(0, 90 - hardware.elapsedSeconds) % 1) * 10))}
+              </span>
+            </div>
           </div>
 
-          <canvas
-            ref={canvasRef}
-            data-testid="sumobot-dojo-canvas"
-            className="w-[260px] h-[260px] rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs"
-          />
-          <div className="w-full flex items-center justify-between gap-2 text-xs">
+          {/* Match Finished Action Bar */}
+          {tournament.matchWinner !== null && onResetTournament && (
+            <div
+              data-testid="tournament-winner-bar"
+              className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                tournament.matchWinner === 'player'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100'
+                  : tournament.matchWinner === 'rival'
+                    ? 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-100'
+                    : 'border-slate-300 bg-slate-100 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'
+              }`}
+            >
+              <span className="font-bold inline-flex items-center gap-1.5 truncate">
+                <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                {tournament.matchWinner === 'player'
+                  ? lang === 'es'
+                    ? `¡Ganaste (${tournament.playerScore}-${tournament.rivalScore})!`
+                    : `You Won (${tournament.playerScore}-${tournament.rivalScore})!`
+                  : tournament.matchWinner === 'rival'
+                    ? lang === 'es'
+                      ? `Rival ganó (${tournament.playerScore}-${tournament.rivalScore})`
+                      : `Rival Won (${tournament.playerScore}-${tournament.rivalScore})`
+                    : lang === 'es'
+                      ? `Empate (${tournament.playerScore}-${tournament.rivalScore})`
+                      : `Draw (${tournament.playerScore}-${tournament.rivalScore})`}
+              </span>
+              <button
+                type="button"
+                data-testid="new-tournament-btn"
+                onClick={onResetTournament}
+                className="px-2.5 py-1 rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-[11px] font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+              >
+                {lang === 'es' ? 'Nuevo Torneo' : 'New Match'}
+              </button>
+            </div>
+          )}
+
+          {/* Real-time HC-SR04 Ultrasonic Sonar Lock Badge */}
+          <div className="w-full flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
+            <div className="flex items-center gap-1.5">
+              <Crosshair
+                className={`w-3.5 h-3.5 ${
+                  hardware.ultrasonicCm > 0
+                    ? 'text-rose-500 animate-pulse'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              />
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                {hardware.ultrasonicCm > 0
+                  ? lang === 'es'
+                    ? `¡Rival fijado! a ${hardware.ultrasonicCm.toFixed(1)} cm`
+                    : `Target Locked! at ${hardware.ultrasonicCm.toFixed(1)} cm`
+                  : lang === 'es'
+                    ? 'Radar HC-SR04 escaneando (45 cm)...'
+                    : 'HC-SR04 Radar scanning (45 cm)...'}
+              </span>
+            </div>
+            {hardware.ultrasonicCm > 0 && (
+              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 uppercase tracking-wider">
+                LOCK
+              </span>
+            )}
+          </div>
+
+          {/* Elevated 3D Tournament Dojo Canvas */}
+          <div className="relative group">
+            <canvas
+              ref={canvasRef}
+              data-testid="sumobot-dojo-canvas"
+              className="w-[280px] h-[280px] sm:w-[320px] sm:h-[320px] max-w-full rounded-2xl border border-slate-300 dark:border-slate-700/80 shadow-lg bg-[#080b12]"
+            />
+          </div>
+
+          {/* Tactile Manual Drive D-Pad (shown in Manual Drive mode) */}
+          {simControlMode === 'manual' && onManualControlChange && (
+            <div
+              data-testid="manual-dpad-panel"
+              className="w-full rounded-xl border border-amber-200/80 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/25 p-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                  {lang === 'es' ? 'Control Manual' : 'Manual Controls'}
+                </span>
+                <span className="text-[10px] font-mono text-amber-700/90 dark:text-amber-300/80">
+                  WASD / Flechas + Shift
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="grid grid-cols-3 gap-1 w-32 select-none">
+                  <div />
+                  <button
+                    type="button"
+                    data-testid="dpad-forward"
+                    aria-label={lang === 'es' ? 'Avanzar (W)' : 'Forward (W)'}
+                    onPointerDown={() => onManualControlChange({ forward: 1 })}
+                    onPointerUp={() => onManualControlChange({ forward: 0 })}
+                    onPointerLeave={() => onManualControlChange({ forward: 0 })}
+                    onPointerCancel={() => onManualControlChange({ forward: 0 })}
+                    className={`h-8 rounded-lg border flex items-center justify-center transition-colors touch-none ${
+                      manualInput.forward > 0
+                        ? 'bg-amber-500 text-white border-amber-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                  <div />
+                  <button
+                    type="button"
+                    data-testid="dpad-left"
+                    aria-label={lang === 'es' ? 'Girar izquierda (A)' : 'Turn left (A)'}
+                    onPointerDown={() => onManualControlChange({ turn: -1 })}
+                    onPointerUp={() => onManualControlChange({ turn: 0 })}
+                    onPointerLeave={() => onManualControlChange({ turn: 0 })}
+                    onPointerCancel={() => onManualControlChange({ turn: 0 })}
+                    className={`h-8 rounded-lg border flex items-center justify-center transition-colors touch-none ${
+                      manualInput.turn < 0
+                        ? 'bg-amber-500 text-white border-amber-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="dpad-back"
+                    aria-label={lang === 'es' ? 'Retroceder (S)' : 'Reverse (S)'}
+                    onPointerDown={() => onManualControlChange({ forward: -1 })}
+                    onPointerUp={() => onManualControlChange({ forward: 0 })}
+                    onPointerLeave={() => onManualControlChange({ forward: 0 })}
+                    onPointerCancel={() => onManualControlChange({ forward: 0 })}
+                    className={`h-8 rounded-lg border flex items-center justify-center transition-colors touch-none ${
+                      manualInput.forward < 0
+                        ? 'bg-amber-500 text-white border-amber-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <ArrowDown className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="dpad-right"
+                    aria-label={lang === 'es' ? 'Girar derecha (D)' : 'Turn right (D)'}
+                    onPointerDown={() => onManualControlChange({ turn: 1 })}
+                    onPointerUp={() => onManualControlChange({ turn: 0 })}
+                    onPointerLeave={() => onManualControlChange({ turn: 0 })}
+                    onPointerCancel={() => onManualControlChange({ turn: 0 })}
+                    className={`h-8 rounded-lg border flex items-center justify-center transition-colors touch-none ${
+                      manualInput.turn > 0
+                        ? 'bg-amber-500 text-white border-amber-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="dpad-turbo"
+                  aria-pressed={manualInput.turbo}
+                  onPointerDown={() => onManualControlChange({ turbo: true })}
+                  onPointerUp={() => onManualControlChange({ turbo: false })}
+                  onPointerLeave={() => onManualControlChange({ turbo: false })}
+                  onPointerCancel={() => onManualControlChange({ turbo: false })}
+                  className={`flex-1 h-[68px] rounded-xl border font-bold text-xs flex flex-col items-center justify-center gap-1 transition-colors select-none touch-none ${
+                    manualInput.turbo
+                      ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <Zap className="w-4 h-4" />
+                  <span>{lang === 'es' ? 'TURBO 100%' : 'TURBO 100%'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 4 Optical Floor IR Sensors Live Indicators */}
+          <div className="w-full grid grid-cols-4 gap-1">
+            {hardware.irSensors.map((s) => (
+              <div
+                key={s.pin}
+                className={`px-1.5 py-1 rounded-md border text-center transition-all ${
+                  s.onWhite
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.25)]'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                <div className="text-[9px] font-mono font-bold tracking-tight">{s.label}</div>
+                <div className="text-[10px] font-semibold leading-tight">
+                  {s.onWhite ? (
+                    <span className="text-amber-600 dark:text-amber-400 font-bold">
+                      {lang === 'es' ? '¡LÍNEA!' : 'WHITE!'}
+                    </span>
+                  ) : (
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      {lang === 'es' ? 'NEGRO' : 'BLACK'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="w-full flex items-center justify-between gap-2 text-xs pt-1">
             <label
               htmlFor="opponent-select"
               className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap"
@@ -989,24 +1920,6 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
                 );
               })()}
             </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-1.5">
-            {hardware.irSensors.map((s) => (
-              <div
-                key={s.pin}
-                className={`px-1.5 py-1 rounded border text-center ${
-                  s.onWhite
-                    ? 'border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400'
-                }`}
-              >
-                <div className="text-[10px] font-semibold">{s.label}</div>
-                <div className="text-[10px] font-mono tabular-nums">
-                  {s.onWhite ? (lang === 'es' ? 'BLANCO' : 'WHITE') : (lang === 'es' ? 'NEGRO' : 'BLACK')}
-                </div>
-              </div>
-            ))}
           </div>
         </>
       )}

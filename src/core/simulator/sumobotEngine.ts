@@ -319,8 +319,8 @@ export function stepPhysics(
     }
   }
 
-  // Clamp within outer 100x100cm mat bounds
-  const clampBound = DOJO_SPECS.matSizeCm / 2 - 4;
+  // Clamp within outer 100x100cm mat bounds (allow exceeding 45cm outer ring cleanly)
+  const clampBound = DOJO_SPECS.matSizeCm / 2 - 1;
   rx = Math.max(-clampBound, Math.min(clampBound, rx));
   ry = Math.max(-clampBound, Math.min(clampBound, ry));
   ox = Math.max(-clampBound, Math.min(clampBound, ox));
@@ -365,9 +365,9 @@ export function stepPhysics(
     accel: nextAccel,
     gyro: nextGyro,
     trail: nextTrail,
-    outOfRing: Math.hypot(rx, ry) > DOJO_SPECS.outerRadiusCm + 2,
+    outOfRing: Math.hypot(rx, ry) > DOJO_SPECS.outerRadiusCm + 1.5,
     opponentOutOfRing:
-      nextOpp.active && Math.hypot(ox, oy) > DOJO_SPECS.outerRadiusCm + 2,
+      nextOpp.active && Math.hypot(ox, oy) > DOJO_SPECS.outerRadiusCm + 1.5,
     elapsedSeconds: state.elapsedSeconds + dt,
   };
 }

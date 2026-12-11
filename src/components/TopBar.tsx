@@ -17,6 +17,7 @@ import {
   type AppSection,
 } from '../core/navigation/navSearch';
 import { BLOCKLY_PRESETS, SUMOBOT_DOCS } from '../core/workspace/presets';
+import { PWAInstallButton } from './PwaControls';
 
 export type { AppSection };
 
@@ -181,6 +182,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
 
         <div className="flex items-center gap-2 relative z-10">
+          <PWAInstallButton lang={lang} />
+
           {/* Dark / Light Mode Toggle */}
           {onToggleDarkMode && (
             <button

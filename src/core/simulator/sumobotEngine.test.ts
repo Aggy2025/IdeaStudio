@@ -219,4 +219,14 @@ test('createInitialHardwareState configures De frente, De lado, and De espaldas 
   assert.equal(espaldas.ultrasonicCm, -1);
 });
 
+test('stepPhysics pushes static rival completely outside the ring along +X axis', () => {
+  let hw = { ...createInitialHardwareState('static', 0), motor1: 1, motor2: 1 };
+  for (let i = 0; i < 90 && !hw.opponentOutOfRing; i++) {
+    hw = stepPhysics(hw, 1 / 30);
+  }
+  assert.equal(hw.opponentOutOfRing, true);
+  assert.ok(hw.opponent.x > 46.5);
+});
+
+
 

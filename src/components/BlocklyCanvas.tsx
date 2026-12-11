@@ -86,6 +86,7 @@ export const BlocklyCanvas: React.FC<BlocklyCanvasProps> = ({
     registerSumobotBlocks(lang);
 
     const ws = Blockly.inject(el, {
+      media: `${import.meta.env.BASE_URL}blockly-media/`,
       toolbox: getToolboxConfig(lang),
       theme: darkMode ? DARK_BLOCKLY_THEME : LIGHT_BLOCKLY_THEME,
       grid: {

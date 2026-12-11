@@ -21,10 +21,19 @@ import { WebSerialCircuitPythonClient } from './core/serial/webSerialClient';
 import {
   CircuitPythonSimVM,
   createInitialHardwareState,
+  stepPhysics,
   type OpponentMode,
   type StartingMode,
   type SimulatorHardwareState,
 } from './core/simulator/sumobotEngine';
+import {
+  createInitialTournamentState,
+  mixManualDriveToMotors,
+  stepTournamentMatch,
+  type ManualDriveInput,
+  type SimControlMode,
+  type TournamentMatchState,
+} from './core/simulator/tournamentMatch';
 import {
   BLOCKLY_PRESETS,
   INITIAL_LOCAL_FILES,
@@ -53,6 +62,7 @@ import { SumobotSensorsView } from './components/SumobotSensorsView';
 import { SumoIaView } from './components/SumoIaView';
 import { SumoWebView } from './components/SumoWebView';
 import { TopBar, type AppSection } from './components/TopBar';
+import { OfflineIndicator } from './components/PwaControls';
 
 type EditorMode = 'blocks' | 'split' | 'code';
 
@@ -117,13 +127,34 @@ export default function App() {
 
   // Simulator state
   const [simViewMode, setSimViewMode] = useState<SimViewMode>('dojo');
+  const [simControlMode, setSimControlMode] = useState<SimControlMode>('program');
   const [opponentMode, setOpponentMode] = useState<OpponentMode>('patrol');
   const [startingMode, setStartingMode] = useState<StartingMode>(0);
   const [hardware, setHardware] = useState<SimulatorHardwareState>(() =>
     createInitialHardwareState('patrol', 0),
   );
+  const hardwareRef = useRef<SimulatorHardwareState>(hardware);
+  const [tournament, setTournament] = useState<TournamentMatchState>(() =>
+    createInitialTournamentState(),
+  );
+  const tournamentRef = useRef<TournamentMatchState>(tournament);
+  const [manualInput, setManualInput] = useState<ManualDriveInput>({
+    forward: 0,
+    turn: 0,
+    turbo: false,
+  });
+  const manualInputRef = useRef<ManualDriveInput>({
+    forward: 0,
+    turn: 0,
+    turbo: false,
+  });
+  const pressedKeysRef = useRef<Set<string>>(new Set());
   const [simRunning, setSimRunning] = useState(false);
   const vmRef = useRef<CircuitPythonSimVM | null>(null);
+
+  useEffect(() => {
+    hardwareRef.current = hardware;
+  }, [hardware]);
 
   // Console & Telemetry state
   const [logs, setLogs] = useState<ConsoleEntry[]>([
@@ -919,14 +950,37 @@ export default function App() {
   }, [editorMode, lastGeneratedCode, activeFile, files]);
 
   const handleStartSim = useCallback(() => {
+    if (tournamentRef.current.matchWinner !== null) {
+      const freshTournament = createInitialTournamentState();
+      tournamentRef.current = freshTournament;
+      setTournament(freshTournament);
+    }
+
     const freshHw = createInitialHardwareState(opponentMode, startingMode);
+    hardwareRef.current = freshHw;
+
+    if (simControlMode === 'manual') {
+      vmRef.current = null;
+      setHardware(freshHw);
+      setSimRunning(true);
+      appendLog(
+        'system',
+        lang === 'es'
+          ? 'Modo manual activo — usa WASD, flechas o el D-Pad (+ Shift para turbo).'
+          : 'Manual drive active — use WASD, arrow keys, or the D-Pad (+ Shift for turbo).',
+      );
+      return;
+    }
+
     const code = getCodeToSimulate();
     const vm = new CircuitPythonSimVM(code, freshHw);
     vmRef.current = vm;
     setConsoleCollapsed(false);
     setConsoleTab('console');
     if (vm.error) {
-      setHardware(vm.getHardwareState());
+      const errHw = vm.getHardwareState();
+      hardwareRef.current = errHw;
+      setHardware(errHw);
       appendLog('error', vm.error);
       setSimRunning(false);
       return;
@@ -938,9 +992,10 @@ export default function App() {
         ? `Ejecutando ${activeFile?.name ?? 'código'}...`
         : `Running ${activeFile?.name ?? 'code'}...`,
     );
-    // Execute initial micro-step so startup prints appear immediately
     vm.tick(0.001);
-    setHardware(vm.getHardwareState());
+    const startHw = vm.getHardwareState();
+    hardwareRef.current = startHw;
+    setHardware(startHw);
     vm.drainOutputs().forEach((line) => appendLog('stdout', line));
 
     if (vm.error) {
@@ -955,65 +1010,300 @@ export default function App() {
     } else {
       setSimRunning(true);
     }
-  }, [opponentMode, startingMode, getCodeToSimulate, appendLog, lang, activeFile?.name]);
+  }, [opponentMode, startingMode, simControlMode, getCodeToSimulate, appendLog, lang, activeFile?.name]);
 
   const handleStopSim = useCallback(() => {
     setSimRunning(false);
     vmRef.current = null;
-    setHardware((prev) => ({ ...prev, motor1: 0, motor2: 0 }));
+    pressedKeysRef.current.clear();
+    const zeroInput: ManualDriveInput = { forward: 0, turn: 0, turbo: false };
+    manualInputRef.current = zeroInput;
+    setManualInput(zeroInput);
+    setHardware((prev) => {
+      const next = { ...prev, motor1: 0, motor2: 0 };
+      hardwareRef.current = next;
+      return next;
+    });
     appendLog(
       'system',
       lang === 'es' ? 'Simulador detenido.' : 'Simulator stopped.',
     );
   }, [appendLog, lang]);
 
-  const handleResetSim = useCallback(() => {
+  const handleResetTournament = useCallback(() => {
     setSimRunning(false);
     vmRef.current = null;
-    setHardware(createInitialHardwareState(opponentMode, startingMode));
+    pressedKeysRef.current.clear();
+    const zeroInput: ManualDriveInput = { forward: 0, turn: 0, turbo: false };
+    manualInputRef.current = zeroInput;
+    setManualInput(zeroInput);
+    const freshTournament = createInitialTournamentState();
+    tournamentRef.current = freshTournament;
+    setTournament(freshTournament);
+    const freshHw = createInitialHardwareState(opponentMode, startingMode);
+    hardwareRef.current = freshHw;
+    setHardware(freshHw);
   }, [opponentMode, startingMode]);
+
+  const handleResetSim = useCallback(() => {
+    handleResetTournament();
+  }, [handleResetTournament]);
+
+  const handleChangeSimControlMode = useCallback(
+    (mode: SimControlMode) => {
+      setSimControlMode(mode);
+      setSimRunning(false);
+      vmRef.current = null;
+      pressedKeysRef.current.clear();
+      const zeroInput: ManualDriveInput = { forward: 0, turn: 0, turbo: false };
+      manualInputRef.current = zeroInput;
+      setManualInput(zeroInput);
+      const freshTournament = createInitialTournamentState();
+      tournamentRef.current = freshTournament;
+      setTournament(freshTournament);
+      const freshHw = createInitialHardwareState(opponentMode, startingMode);
+      hardwareRef.current = freshHw;
+      setHardware(freshHw);
+    },
+    [opponentMode, startingMode],
+  );
+
+  const handleManualControlChange = useCallback(
+    (patch: Partial<ManualDriveInput>) => {
+      const next: ManualDriveInput = { ...manualInputRef.current, ...patch };
+      manualInputRef.current = next;
+      setManualInput(next);
+      if (
+        (patch.forward !== undefined && patch.forward !== 0) ||
+        (patch.turn !== undefined && patch.turn !== 0)
+      ) {
+        if (!simRunning && tournamentRef.current.matchWinner === null) {
+          setSimRunning(true);
+        }
+      }
+    },
+    [simRunning],
+  );
+
+  useEffect(() => {
+    if (
+      activeSection !== 'workspace' ||
+      simViewMode !== 'dojo' ||
+      simControlMode !== 'manual'
+    ) {
+      pressedKeysRef.current.clear();
+      return;
+    }
+
+    const syncFromKeys = () => {
+      const keys = pressedKeysRef.current;
+      const forward =
+        (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+        (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const turn =
+        (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+        (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+      const turbo = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      const next: ManualDriveInput = { forward, turn, turbo };
+      manualInputRef.current = next;
+      setManualInput(next);
+      if ((forward !== 0 || turn !== 0) && tournamentRef.current.matchWinner === null) {
+        setSimRunning(true);
+      }
+    };
+
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target.isContentEditable ||
+        Boolean(target.closest('.blocklyWidgetDiv'))
+      );
+    };
+
+    const DRIVE_CODES = new Set([
+      'KeyW',
+      'KeyA',
+      'KeyS',
+      'KeyD',
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'ShiftLeft',
+      'ShiftRight',
+    ]);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target)) return;
+      if (!DRIVE_CODES.has(e.code)) return;
+      if (e.code.startsWith('Arrow')) {
+        e.preventDefault();
+      }
+      if (!pressedKeysRef.current.has(e.code)) {
+        pressedKeysRef.current.add(e.code);
+        syncFromKeys();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!DRIVE_CODES.has(e.code)) return;
+      if (pressedKeysRef.current.has(e.code)) {
+        pressedKeysRef.current.delete(e.code);
+        syncFromKeys();
+      }
+    };
+
+    const onBlur = () => {
+      pressedKeysRef.current.clear();
+      syncFromKeys();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [activeSection, simViewMode, simControlMode]);
 
   // Fixed-timestep simulation loop (30 Hz)
   useEffect(() => {
     if (!simRunning) return;
     const timer = window.setInterval(() => {
-      const vm = vmRef.current;
-      if (!vm) return;
-      vm.tick(1 / 30);
-      const nextHw = vm.getHardwareState();
-      setHardware(nextHw);
+      let nextHw: SimulatorHardwareState;
+      const inRoundTransition = tournamentRef.current.activeRoundOutcome !== null;
 
-      // Emit telemetry into Plotter/Dashboard even if script didn't print explicitly
-      const outs = vm.drainOutputs();
-      outs.forEach((line) => appendLog('stdout', line));
+      if (simControlMode === 'manual') {
+        if (inRoundTransition) {
+          nextHw = { ...hardwareRef.current, motor1: 0, motor2: 0 };
+        } else {
+          const motors = mixManualDriveToMotors(manualInputRef.current);
+          nextHw = stepPhysics(
+            { ...hardwareRef.current, motor1: motors.motor1, motor2: motors.motor2 },
+            1 / 30,
+          );
+        }
+      } else {
+        const vm = vmRef.current;
+        if (!vm) return;
+        if (!inRoundTransition) {
+          vm.tick(1 / 30);
+        }
+        nextHw = inRoundTransition
+          ? { ...vm.getHardwareState(), motor1: 0, motor2: 0 }
+          : vm.getHardwareState();
 
-      if (outs.length === 0 && Math.round(nextHw.elapsedSeconds * 30) % 4 === 0) {
-        setPlotHistory((prev) => [
-          ...prev.slice(-180),
-          {
-            timestampMs: Date.now(),
-            channels: {
-              dist: nextHw.ultrasonicCm > 0 ? nextHw.ultrasonicCm : 0,
-              m1: Number((nextHw.motor1 * 100).toFixed(0)),
-              m2: Number((nextHw.motor2 * 100).toFixed(0)),
+        const outs = vm.drainOutputs();
+        outs.forEach((line) => appendLog('stdout', line));
+
+        if (outs.length === 0 && Math.round(nextHw.elapsedSeconds * 30) % 4 === 0) {
+          setPlotHistory((prev) => [
+            ...prev.slice(-180),
+            {
+              timestampMs: Date.now(),
+              channels: {
+                dist: nextHw.ultrasonicCm > 0 ? nextHw.ultrasonicCm : 0,
+                m1: Number((nextHw.motor1 * 100).toFixed(0)),
+                m2: Number((nextHw.motor2 * 100).toFixed(0)),
+              },
             },
-          },
-        ]);
+          ]);
+        }
+
+        if (vm.error) {
+          hardwareRef.current = nextHw;
+          setHardware(nextHw);
+          appendLog('error', vm.error);
+          setSimRunning(false);
+          return;
+        }
+        if (vm.finished) {
+          hardwareRef.current = nextHw;
+          setHardware(nextHw);
+          setSimRunning(false);
+          appendLog(
+            'system',
+            lang === 'es' ? 'Ejecución finalizada.' : 'Execution finished.',
+          );
+          return;
+        }
       }
 
-      if (vm.error) {
-        appendLog('error', vm.error);
-        setSimRunning(false);
-      } else if (vm.finished) {
-        setSimRunning(false);
-        appendLog(
-          'system',
-          lang === 'es' ? 'Ejecución finalizada.' : 'Execution finished.',
-        );
+      if (simViewMode === 'dojo') {
+        const tRes = stepTournamentMatch(tournamentRef.current, nextHw, 1 / 30);
+        tournamentRef.current = tRes.nextState;
+        setTournament(tRes.nextState);
+
+        if (tRes.roundEndedNow) {
+          const scoreLine = `${tRes.nextState.playerScore} - ${tRes.nextState.rivalScore}`;
+          if (tRes.roundEndedNow === 'player_ippon') {
+            appendLog(
+              'system',
+              lang === 'es'
+                ? `🥋 ¡IPPON! Punto para ti (${scoreLine}).`
+                : `🥋 IPPON! Point scored (${scoreLine}).`,
+            );
+          } else if (tRes.roundEndedNow === 'rival_ippon') {
+            appendLog(
+              'system',
+              lang === 'es'
+                ? `⚠️ ¡FUWA! Punto para el rival (${scoreLine}).`
+                : `⚠️ FUWA! Point for rival (${scoreLine}).`,
+            );
+          } else {
+            appendLog(
+              'system',
+              lang === 'es'
+                ? `⏱ ¡HIKIWAKE! Empate en la ronda (${scoreLine}).`
+                : `⏱ HIKIWAKE! Round draw (${scoreLine}).`,
+            );
+          }
+        }
+
+        if (tRes.nextState.matchWinner !== null) {
+          nextHw = { ...nextHw, motor1: 0, motor2: 0 };
+          hardwareRef.current = nextHw;
+          setHardware(nextHw);
+          setSimRunning(false);
+          const w = tRes.nextState.matchWinner;
+          appendLog(
+            'system',
+            w === 'player'
+              ? lang === 'es'
+                ? `🏆 ¡Ganaste el torneo al mejor de 3 (${tRes.nextState.playerScore}-${tRes.nextState.rivalScore})!`
+                : `🏆 You won the Best-of-3 tournament (${tRes.nextState.playerScore}-${tRes.nextState.rivalScore})!`
+              : w === 'rival'
+                ? lang === 'es'
+                  ? `💥 El rival ganó el torneo (${tRes.nextState.playerScore}-${tRes.nextState.rivalScore}).`
+                  : `💥 Rival won the tournament (${tRes.nextState.playerScore}-${tRes.nextState.rivalScore}).`
+                : lang === 'es'
+                  ? `🤝 Torneo empatado (${tRes.nextState.playerScore}-${tRes.nextState.rivalScore}).`
+                  : `🤝 Tournament draw (${tRes.nextState.playerScore}-${tRes.nextState.rivalScore}).`,
+          );
+          return;
+        }
+
+        if (tRes.shouldResetArena) {
+          const roundHw = createInitialHardwareState(opponentMode, startingMode);
+          nextHw = roundHw;
+          if (simControlMode === 'program') {
+            const nextVm = new CircuitPythonSimVM(getCodeToSimulate(), roundHw);
+            vmRef.current = nextVm;
+          }
+        }
       }
+
+      hardwareRef.current = nextHw;
+      setHardware(nextHw);
     }, 33);
     return () => window.clearInterval(timer);
-  }, [simRunning, appendLog, lang]);
+  }, [simRunning, simControlMode, simViewMode, opponentMode, startingMode, getCodeToSimulate, appendLog, lang]);
 
   const handleSendReplCommand = async (cmd: string) => {
     setConsoleCollapsed(false);
@@ -1590,24 +1880,36 @@ export default function App() {
                   startingMode={startingMode}
                   viewMode={simViewMode}
                   onChangeViewMode={setSimViewMode}
+                  tournament={tournament}
+                  simControlMode={simControlMode}
+                  manualInput={manualInput}
+                  onChangeSimControlMode={handleChangeSimControlMode}
+                  onManualControlChange={handleManualControlChange}
+                  onResetTournament={handleResetTournament}
                   onStartSim={handleStartSim}
                   onStopSim={handleStopSim}
                   onResetSim={handleResetSim}
                   onChangeOpponentMode={(m) => {
                     setOpponentMode(m);
                     vmRef.current?.setOpponentMode(m);
-                    setHardware((prev) => ({
-                      ...prev,
-                      opponent: {
-                        ...prev.opponent,
-                        active: m !== 'none',
-                        mode: m,
-                      },
-                    }));
+                    setHardware((prev) => {
+                      const next = {
+                        ...prev,
+                        opponent: {
+                          ...prev.opponent,
+                          active: m !== 'none',
+                          mode: m,
+                        },
+                      };
+                      hardwareRef.current = next;
+                      return next;
+                    });
                   }}
                   onChangeStartingMode={(m) => {
                     setStartingMode(m);
-                    setHardware(createInitialHardwareState(opponentMode, m));
+                    const fresh = createInitialHardwareState(opponentMode, m);
+                    hardwareRef.current = fresh;
+                    setHardware(fresh);
                   }}
                   onBootPressChange={(pressed) => {
                     vmRef.current?.setBootPressed(pressed);
@@ -1733,6 +2035,8 @@ export default function App() {
         onClose={() => setTournamentCheckOpen(false)}
         lang={lang}
       />
+
+      <OfflineIndicator lang={lang} />
     </div>
   );
 }

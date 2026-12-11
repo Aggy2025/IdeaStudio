@@ -30,11 +30,11 @@ export const LabView: React.FC<LabViewProps> = ({
   const [activeTab, setActiveTab] = useState<LabTab>('sensors');
 
   const tabs: Array<{ id: LabTab; labelEs: string; labelEn: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'sensors', labelEs: 'Lectura de Sensores', labelEn: 'Sensor Readings', icon: Activity },
+    { id: 'sensors', labelEs: 'Sensores', labelEn: 'Sensors', icon: Activity },
     { id: 'rover', labelEs: 'Calibración PDI', labelEn: 'PDI Calibration', icon: Compass },
-    { id: 'knn', labelEs: 'Entrenador IA (KNN)', labelEn: 'AI Trainer (KNN)', icon: Brain },
-    { id: 'sumoia', labelEs: 'Sumo IA (Gestos)', labelEn: 'Sumo AI (Gestures)', icon: Camera },
-    { id: 'sumoweb', labelEs: 'Control Bluetooth', labelEn: 'BLE Remote', icon: Gamepad2 },
+    { id: 'knn', labelEs: 'IA (KNN)', labelEn: 'AI (KNN)', icon: Brain },
+    { id: 'sumoia', labelEs: 'Sumo IA', labelEn: 'Sumo AI', icon: Camera },
+    { id: 'sumoweb', labelEs: 'Bluetooth', labelEn: 'BLE Remote', icon: Gamepad2 },
   ];
 
   return (
@@ -47,25 +47,25 @@ export const LabView: React.FC<LabViewProps> = ({
         />
         <CircuitAccentLine position="bottom" />
 
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0 shadow-sm">
               <FlaskConical className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold text-slate-900 dark:text-white truncate">
                 {isEs ? 'Laboratorio de Sumobot' : 'Sumobot Laboratory'}
               </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {isEs
-                  ? 'Diagnóstico USB de sensores, calibración de rumbo PDI y módulos de inteligencia artificial.'
+                  ? 'Diagnóstico USB de sensores, calibración PDI y módulos de inteligencia artificial.'
                   : 'USB sensor diagnostics, PDI heading calibration, and artificial intelligence modules.'}
               </p>
             </div>
           </div>
 
           {/* Sub-tabs bar */}
-          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 overflow-x-auto shrink-0">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -74,13 +74,13 @@ export const LabView: React.FC<LabViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
                     active
                       ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span>{isEs ? tab.labelEs : tab.labelEn}</span>
                 </button>
               );
