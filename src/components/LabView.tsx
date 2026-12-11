@@ -6,6 +6,7 @@ import { RoverBleView } from './RoverBleView';
 import { KnnImuLabView } from './KnnImuLabView';
 import { SumoIaView } from './SumoIaView';
 import { SumoWebView } from './SumoWebView';
+import { CircuitTraces, CircuitAccentLine } from './CircuitTraces';
 
 interface LabViewProps {
   lang: LangCode;
@@ -39,8 +40,14 @@ export const LabView: React.FC<LabViewProps> = ({
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-slate-50 dark:bg-slate-950 overflow-hidden">
       {/* Laboratorio Header & Sub-tabs */}
-      <div className="shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 py-4">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="shrink-0 relative overflow-hidden border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-50 via-white to-sky-50/70 dark:from-slate-950 dark:via-slate-900 dark:to-sky-950/30 px-6 py-4">
+        <CircuitTraces
+          variant="panel"
+          opacityClass="text-sky-600/[0.07] dark:text-sky-400/[0.10]"
+        />
+        <CircuitAccentLine position="bottom" />
+
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0 shadow-sm">
               <FlaskConical className="w-5 h-5" />

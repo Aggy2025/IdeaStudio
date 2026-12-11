@@ -5,9 +5,10 @@ import {
   Code2,
   Cpu,
   FlaskConical,
-  GraduationCap,
   Home,
+  Moon,
   Search,
+  Sun,
   X,
 } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
@@ -25,11 +26,12 @@ interface TopBarProps {
   onSelectPreset?: (presetId: string) => void;
   onSelectDoc?: (docId: string) => void;
   lang: LangCode;
+  darkMode?: boolean;
+  onToggleDarkMode?: () => void;
 }
 
 const SECTION_ICONS: Record<AppSection, React.ComponentType<{ className?: string }>> = {
   home: Home,
-  learn: GraduationCap,
   workspace: Code2,
   lab: FlaskConical,
   docs: BookOpen,
@@ -41,6 +43,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectPreset,
   onSelectDoc,
   lang,
+  darkMode = false,
+  onToggleDarkMode,
 }) => {
   const isEs = lang === 'es';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -176,30 +180,67 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </button>
 
-        <button
-          type="button"
-          data-testid="responsive-menu-btn"
-          aria-expanded={menuOpen}
-          aria-controls="responsive-nav-search-drawer"
-          aria-label={
-            isEs
-              ? 'Buscar y navegar en IdeaStudio'
-              : 'Search and navigate IdeaStudio'
-          }
-          title={isEs ? 'Buscar (Ctrl+K)' : 'Search (Ctrl+K)'}
-          onClick={() => setMenuOpen((prev) => !prev)}
-          className={`relative z-10 w-10 h-10 rounded-xl border inline-flex items-center justify-center transition-all duration-150 shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 ${
-            menuOpen
-              ? 'bg-gradient-to-br from-sky-600 to-blue-700 border-sky-600 text-white shadow-md shadow-sky-600/25 ring-1 ring-inset ring-white/20'
-              : 'bg-white/95 border-sky-200/90 text-sky-600 shadow-sm shadow-sky-900/5 hover:border-sky-400 hover:bg-sky-50/90 hover:shadow-md dark:bg-slate-800/95 dark:border-sky-800/70 dark:text-sky-400 dark:hover:border-sky-500/70 dark:hover:bg-slate-800'
-          }`}
-        >
-          {menuOpen ? (
-            <X className="w-[18px] h-[18px]" />
-          ) : (
-            <Search className="w-[18px] h-[18px]" />
+        <div className="flex items-center gap-2 relative z-10">
+          {/* Dark / Light Mode Toggle */}
+          {onToggleDarkMode && (
+            <button
+              type="button"
+              data-testid="theme-toggle-btn"
+              onClick={onToggleDarkMode}
+              aria-label={
+                darkMode
+                  ? isEs
+                    ? 'Cambiar a modo claro'
+                    : 'Switch to light mode'
+                  : isEs
+                    ? 'Cambiar a modo oscuro'
+                    : 'Switch to dark mode'
+              }
+              title={
+                darkMode
+                  ? isEs
+                    ? 'Modo claro'
+                    : 'Light mode'
+                  : isEs
+                    ? 'Modo oscuro'
+                    : 'Dark mode'
+              }
+              className="w-10 h-10 rounded-xl border border-slate-200/90 bg-white/95 text-slate-700 shadow-sm hover:border-sky-400 hover:bg-sky-50/90 hover:text-sky-600 dark:border-slate-800 dark:bg-slate-800/95 dark:text-amber-400 dark:hover:border-sky-500/70 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-all duration-150 shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              {darkMode ? (
+                <Sun className="w-[18px] h-[18px]" />
+              ) : (
+                <Moon className="w-[18px] h-[18px]" />
+              )}
+            </button>
           )}
-        </button>
+
+          {/* Search Drawer Trigger */}
+          <button
+            type="button"
+            data-testid="responsive-menu-btn"
+            aria-expanded={menuOpen}
+            aria-controls="responsive-nav-search-drawer"
+            aria-label={
+              isEs
+                ? 'Buscar y navegar en IdeaStudio'
+                : 'Search and navigate IdeaStudio'
+            }
+            title={isEs ? 'Buscar (Ctrl+K)' : 'Search (Ctrl+K)'}
+            onClick={() => setMenuOpen((prev) => !prev)}
+            className={`w-10 h-10 rounded-xl border inline-flex items-center justify-center transition-all duration-150 shrink-0 focus-visible:outline-2 focus-visible:outline-sky-600 ${
+              menuOpen
+                ? 'bg-gradient-to-br from-sky-600 to-blue-700 border-sky-600 text-white shadow-md shadow-sky-600/25 ring-1 ring-inset ring-white/20'
+                : 'bg-white/95 border-sky-200/90 text-sky-600 shadow-sm shadow-sky-900/5 hover:border-sky-400 hover:bg-sky-50/90 hover:shadow-md dark:bg-slate-800/95 dark:border-sky-800/70 dark:text-sky-400 dark:hover:border-sky-500/70 dark:hover:bg-slate-800'
+            }`}
+          >
+            {menuOpen ? (
+              <X className="w-[18px] h-[18px]" />
+            ) : (
+              <Search className="w-[18px] h-[18px]" />
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Search & Navigation Menu Drawer */}
@@ -368,6 +409,33 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </div>
               )}
 
+              {/* Theme & Quick Preference Footer in Drawer */}
+              <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
+                <span className="text-slate-500 dark:text-slate-400">
+                  {isEs ? 'Modo visual' : 'Appearance'}:{' '}
+                  <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                    {darkMode ? (isEs ? 'Oscuro' : 'Dark') : (isEs ? 'Claro' : 'Light')}
+                  </strong>
+                </span>
+                {onToggleDarkMode && (
+                  <button
+                    type="button"
+                    onClick={onToggleDarkMode}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 font-medium text-slate-700 dark:text-slate-200 transition-colors"
+                  >
+                    {darkMode ? (
+                      <Sun className="w-3.5 h-3.5 text-amber-400" />
+                    ) : (
+                      <Moon className="w-3.5 h-3.5 text-slate-700" />
+                    )}
+                    <span>
+                      {darkMode
+                        ? (isEs ? 'Cambiar a claro' : 'Switch to light')
+                        : (isEs ? 'Cambiar a oscuro' : 'Switch to dark')}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

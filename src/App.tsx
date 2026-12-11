@@ -42,7 +42,7 @@ import { FileExplorerPanel } from './components/FileExplorerPanel';
 import { Footer } from './components/Footer';
 import { HomeView } from './components/HomeView';
 import { LabView } from './components/LabView';
-import { LearnView } from './components/LearnView';
+import { CircuitAccentLine } from './components/CircuitTraces';
 import { PythonCodeEditor } from './components/PythonCodeEditor';
 import { QuickStartModal } from './components/QuickStartModal';
 import { TournamentCheckModal } from './components/TournamentCheckModal';
@@ -60,9 +60,16 @@ const STORAGE_KEY = 'ideastudio_workspace_v3';
 
 export default function App() {
   const [lang, setLang] = useState<LangCode>('es');
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('ideastudio_dark_mode');
+      if (saved !== null) return saved === 'true';
+      return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    } catch {
+      return false;
+    }
+  });
   const [activeSection, setActiveSection] = useState<AppSection>('home');
-  const [profile, setProfile] = useState<'student' | 'teacher'>('student');
   const [editorMode, setEditorMode] = useState<EditorMode>('split');
   const [showExplorer, setShowExplorer] = useState(true);
   const [showSimulator, setShowSimulator] = useState(true);
@@ -152,11 +159,19 @@ export default function App() {
 
   const t = getCopy(lang);
 
-  // Sync Tailwind dark class on <html>
+  // Sync Tailwind dark class on <html> & persist preference
   useEffect(() => {
     const root = document.documentElement;
-    if (darkMode) root.classList.add('dark');
-    else root.classList.remove('dark');
+    if (darkMode) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('ideastudio_dark_mode', String(darkMode));
+    } catch {
+      // ignore
+    }
   }, [darkMode]);
 
   useEffect(() => {
@@ -1168,6 +1183,8 @@ export default function App() {
           setActiveSection('docs');
         }}
         lang={lang}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
       />
 
       {connectionNotice && (() => {
@@ -1199,28 +1216,16 @@ export default function App() {
       {activeSection === 'home' && (
         <HomeView
           onSelectSection={setActiveSection}
-          onOpenLearn={() => setActiveSection('learn')}
           lang={lang}
-        />
-      )}
-
-      {activeSection === 'learn' && (
-        <LearnView
-          onSelectPreset={(presetId) => {
-            handleLoadBlocklyPreset(presetId);
-            setActiveSection('workspace');
-          }}
-          lang={lang}
-          profile={profile}
-          onToggleProfile={() => setProfile((p) => (p === 'student' ? 'teacher' : 'student'))}
         />
       )}
 
       {activeSection === 'workspace' && (
         <div className="flex-1 flex flex-col min-h-0">
           {/* Unified Workspace Toolbar */}
-          <div className="relative z-30 min-h-12 shrink-0 px-3 sm:px-4 py-1.5 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="relative z-30 min-h-12 shrink-0 px-3 sm:px-4 py-1.5 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 overflow-hidden">
+            <CircuitAccentLine position="bottom" />
+            <div className="flex flex-wrap items-center gap-2 relative z-10">
               {/* Profile Switcher: Básico (solo bloques + simulador) | Completo */}
               <div
                 role="group"

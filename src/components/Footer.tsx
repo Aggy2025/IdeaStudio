@@ -3,6 +3,7 @@ import { Bot, Cpu, ExternalLink, Github, HelpCircle } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 import { getCopy } from '../core/workspace/presets';
 import type { AppSection } from '../core/navigation/navSearch';
+import { CircuitTraces, CircuitAccentLine } from './CircuitTraces';
 
 interface FooterProps {
   activeSection: AppSection;
@@ -24,15 +25,19 @@ export const Footer: React.FC<FooterProps> = ({
 
   const quickLinks: Array<{ id: AppSection; label: string }> = [
     { id: 'home', label: isEs ? 'Inicio' : 'Home' },
-    { id: 'learn', label: isEs ? 'Aprender' : 'Learn' },
     { id: 'workspace', label: t.navWorkspace },
     { id: 'lab', label: isEs ? 'Laboratorio' : 'Laboratory' },
     { id: 'docs', label: t.navDocs },
   ];
 
   return (
-    <footer className="shrink-0 border-t border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-      <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row items-center justify-between gap-2.5">
+    <footer className="shrink-0 relative overflow-hidden border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 px-4 py-2.5 text-xs text-slate-600 dark:text-slate-400">
+      <CircuitAccentLine position="top" />
+      <CircuitTraces
+        variant="banner"
+        opacityClass="text-sky-600/[0.04] dark:text-sky-400/[0.07]"
+      />
+      <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row items-center justify-between gap-2.5 relative z-10">
         {/* Brand & Academic Credit */}
         <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-2 gap-y-1 text-center md:text-left">
           <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">

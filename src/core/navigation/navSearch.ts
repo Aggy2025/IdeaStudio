@@ -3,7 +3,6 @@ import type { BlocklyPreset, DocChapter } from '../workspace/presets';
 
 export type AppSection =
   | 'home'
-  | 'learn'
   | 'workspace'
   | 'lab'
   | 'docs';
@@ -25,14 +24,6 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
     descEs: 'Pantalla de bienvenida y accesos rápidos para empezar en Sumobot.',
     descEn: 'Welcome screen and quick access to get started with Sumobot.',
     keywords: ['inicio', 'home', 'empezar', 'bienvenida', 'start'],
-  },
-  {
-    id: 'learn',
-    labelEs: 'Aprender',
-    labelEn: 'Learn',
-    descEs: 'Ruta pedagógica por niveles, misiones oficiales y glosario interactivo.',
-    descEn: 'Level-based pedagogical path, official missions, and interactive glossary.',
-    keywords: ['aprender', 'learn', 'misiones', 'missions', 'niveles', 'levels', 'guia'],
   },
   {
     id: 'workspace',
