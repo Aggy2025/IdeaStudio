@@ -19,6 +19,19 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      window.__ideastudioPwaListenersBound = true;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__ideastudioDeferredPrompt = e;
+        window.dispatchEvent(new Event('ideastudio-pwa-state'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__ideastudioDeferredPrompt = null;
+        window.__ideastudioAppInstalled = true;
+        window.dispatchEvent(new Event('ideastudio-pwa-state'));
+      });
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-sky-500/20">
     <div id="root"></div>

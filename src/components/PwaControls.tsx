@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, WifiOff, X } from 'lucide-react';
+import { Download, MonitorDown, WifiOff, X } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -218,21 +218,21 @@ export const PWAInstallButton: React.FC<{ lang: LangCode }> = ({ lang }) => {
               <div className="space-y-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                 <p>
                   {isEs
-                    ? 'Estás viendo IdeaStudio dentro de un marco de vista previa. Para instalar la aplicación en tu computadora o celular:'
-                    : 'You are viewing IdeaStudio inside a preview frame. To install the app on your computer or phone:'}
+                    ? 'Estás viendo IdeaStudio dentro de una vista previa. Para instalar la aplicación:'
+                    : 'You are viewing IdeaStudio inside a preview frame. To install the app:'}
                 </p>
                 <p>
                   {isEs ? (
                     <>
                       1. Abre la aplicación en una <strong>pestaña directa</strong>.
                       <br />
-                      2. Pulsa <strong>Instalar App</strong> o el ícono de instalación en la barra de direcciones de Chrome/Edge.
+                      2. En la derecha de la barra de direcciones verás el ícono de una cajita con flecha hacia abajo (<MonitorDown className="inline w-3.5 h-3.5 text-sky-600 dark:text-sky-400 align-text-bottom" />) para instalarla.
                     </>
                   ) : (
                     <>
                       1. Open the app in a <strong>direct browser tab</strong>.
                       <br />
-                      2. Click <strong>Install App</strong> or the install icon in the Chrome/Edge address bar.
+                      2. Click the box-with-arrow icon (<MonitorDown className="inline w-3.5 h-3.5 text-sky-600 dark:text-sky-400 align-text-bottom" />) on the right side of the address bar to install.
                     </>
                   )}
                 </p>
@@ -246,26 +246,22 @@ export const PWAInstallButton: React.FC<{ lang: LangCode }> = ({ lang }) => {
                 </a>
               </div>
             ) : (
-              <div className="space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              <div className="space-y-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                <div className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  <span className="truncate flex-1">https://...</span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 dark:bg-sky-900/60 px-1.5 py-0.5 text-sky-700 dark:text-sky-300 font-sans font-semibold shrink-0">
+                    <MonitorDown className="w-3.5 h-3.5" />
+                    <span>{isEs ? 'Instalar' : 'Install'}</span>
+                  </span>
+                </div>
                 <p>
                   {isEs ? (
                     <>
-                      En <strong>Google Chrome o Microsoft Edge</strong>, haz clic en el ícono de instalar en la barra de direcciones (a la derecha de la URL).
+                      Haz clic en el ícono de la <strong>cajita con flecha hacia abajo</strong> que aparece al lado derecho de la barra de direcciones (donde escribes la página) y confirma <strong>Instalar</strong>.
                     </>
                   ) : (
                     <>
-                      In <strong>Google Chrome or Microsoft Edge</strong>, click the install icon in the address bar (on the right side of the URL).
-                    </>
-                  )}
-                </p>
-                <p>
-                  {isEs ? (
-                    <>
-                      Si no ves el ícono, abre el menú del navegador (<strong>⋮</strong> o <strong>⋯</strong>) → <strong>Transmitir, guardar y compartir</strong> → <strong>Instalar IdeaStudio</strong>. (No disponible en modo Incógnito).
-                    </>
-                  ) : (
-                    <>
-                      If the icon is hidden, open the browser menu (<strong>⋮</strong> or <strong>⋯</strong>) → <strong>Cast, save, and share</strong> → <strong>Install IdeaStudio</strong>. (Unavailable in Incognito mode).
+                      Click the <strong>box-with-down-arrow</strong> icon on the right side of the address bar and confirm <strong>Install</strong>.
                     </>
                   )}
                 </p>
