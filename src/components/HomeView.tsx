@@ -1,5 +1,5 @@
 import React from 'react';
-import { Cpu, FlaskConical, Usb } from 'lucide-react';
+import { Cpu, FlaskConical, Gamepad2, Usb } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 import type { AppSection } from '../core/navigation/navSearch';
 import { CircuitTraces, CircuitAccentLine } from './CircuitTraces';
@@ -25,7 +25,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         />
       </div>
 
-      <div className="max-w-4xl w-full space-y-10 relative z-10">
+      <div className="max-w-5xl w-full space-y-10 relative z-10">
         {/* Hero Header with circuit banner styling */}
         <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 dark:border-slate-800/90 bg-gradient-to-r from-slate-50 via-white to-sky-50/80 dark:from-slate-900 dark:via-slate-900/90 dark:to-sky-950/40 p-8 sm:p-10 text-center shadow-sm">
           <CircuitTraces
@@ -46,8 +46,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        {/* 2 Main Pathways */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto w-full">
+        {/* 3 Main Pathways */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto w-full">
           {/* Path 1: Workspace */}
           <button
             type="button"
@@ -127,10 +127,50 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <span>→</span>
             </div>
           </button>
+
+          {/* Path 3: Juegos IdeaSense (IdeaPlay) */}
+          <button
+            type="button"
+            data-testid="home-ideaplay-card"
+            onClick={() => onSelectSection('ideaplay')}
+            className="group text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-7 shadow-sm hover:shadow-xl hover:border-violet-400 dark:hover:border-violet-500/80 transition-all flex flex-col justify-between space-y-6 relative overflow-hidden"
+          >
+            <CircuitTraces
+              variant="card"
+              opacityClass="text-violet-600/[0.08] dark:text-violet-400/[0.12] group-hover:scale-105 transition-transform duration-300"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-violet-500/0 via-violet-500/60 to-violet-500/0 opacity-0 group-hover:opacity-100 transition-opacity"
+            />
+
+            <div className="space-y-4 relative z-10">
+              <div className="w-12 h-12 rounded-xl bg-violet-100 dark:bg-violet-950/80 text-violet-600 dark:text-violet-400 flex items-center justify-center font-bold shadow-xs ring-1 ring-inset ring-violet-500/20">
+                <Gamepad2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-xs font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wider">
+                  IdeaPlay
+                </div>
+                <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
+                  {isEs ? 'Juegos IdeaSense' : 'IdeaSense Games'}
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {isEs
+                    ? 'Juega y experimenta con IdeaBoard e IdeaSense Explorer por USB, teclado o pad táctil.'
+                    : 'Play and experiment with IdeaBoard and IdeaSense Explorer over USB, keyboard, or touch pad.'}
+                </p>
+              </div>
+            </div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-600 dark:text-violet-400 group-hover:translate-x-1 transition-transform relative z-10">
+              <span>{isEs ? 'Abrir Juegos IdeaSense' : 'Open IdeaSense Games'}</span>
+              <span>→</span>
+            </div>
+          </button>
         </div>
 
         {/* Quick Hardware Notice with circuit traces */}
-        <div className="relative overflow-hidden bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200/90 dark:border-sky-900 rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-3xl mx-auto shadow-xs">
+        <div className="relative overflow-hidden bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200/90 dark:border-sky-900 rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-5xl mx-auto shadow-xs">
           <CircuitTraces
             variant="panel"
             opacityClass="text-sky-600/[0.06] dark:text-sky-400/[0.09]"

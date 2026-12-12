@@ -5,6 +5,7 @@ import {
   Code2,
   Cpu,
   FlaskConical,
+  Gamepad2,
   Home,
   Moon,
   Search,
@@ -35,6 +36,7 @@ const SECTION_ICONS: Record<AppSection, React.ComponentType<{ className?: string
   home: Home,
   workspace: Code2,
   lab: FlaskConical,
+  ideaplay: Gamepad2,
   docs: BookOpen,
 };
 

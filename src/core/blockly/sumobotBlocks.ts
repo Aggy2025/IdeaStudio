@@ -2,6 +2,10 @@ import * as Blockly from 'blockly';
 import * as EnLocale from 'blockly/msg/en';
 import * as EsLocale from 'blockly/msg/es';
 import { Order, pythonGenerator, type PythonGenerator } from 'blockly/python';
+import {
+  stripBlockMarkersAndBuildLineMap,
+  type StrippedCodeWithBlockMap,
+} from './blockLineMap';
 
 export type LangCode = 'es' | 'en';
 
@@ -3345,6 +3349,19 @@ export function generateCircuitPythonFromWorkspace(
     return '# Arrastra bloques o escribe código CircuitPython aquí\nfrom ideaboard import IdeaBoard\n\nib = IdeaBoard()\n';
   }
   return `${code}\n`;
+}
+
+export function generateCircuitPythonWithBlockMap(
+  workspace: Blockly.Workspace,
+): StrippedCodeWithBlockMap {
+  const prevPrefix = pythonGenerator.STATEMENT_PREFIX;
+  pythonGenerator.STATEMENT_PREFIX = '#@blk:%1\n';
+  try {
+    const marked = pythonGenerator.workspaceToCode(workspace);
+    return stripBlockMarkersAndBuildLineMap(marked);
+  } finally {
+    pythonGenerator.STATEMENT_PREFIX = prevPrefix;
+  }
 }
 
 /* ============================================================================

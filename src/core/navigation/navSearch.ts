@@ -5,6 +5,7 @@ export type AppSection =
   | 'home'
   | 'workspace'
   | 'lab'
+  | 'ideaplay'
   | 'docs';
 
 export interface NavSectionMeta {
@@ -97,6 +98,32 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
       'ble',
       'control',
       'remoto',
+    ],
+  },
+  {
+    id: 'ideaplay',
+    labelEs: 'Juegos IdeaSense',
+    labelEn: 'IdeaSense Games',
+    descEs: 'IdeaPlay: minijuegos interactivos para IdeaBoard + Sumobot (Dojo Sumo) e IdeaSense Explorer por USB o pad táctil.',
+    descEn: 'IdeaPlay: interactive mini-games for IdeaBoard + Sumobot (Dojo Sumo) and IdeaSense Explorer via USB or touch pad.',
+    keywords: [
+      'juegos',
+      'ideasense',
+      'ideaplay',
+      'games',
+      'jugar',
+      'play',
+      'explorer',
+      'ideaboard',
+      'sumo',
+      'sumobot',
+      'dojo',
+      'boot',
+      'serial',
+      'usb',
+      'acelerometro',
+      'giroscopio',
+      'pantalla completa',
     ],
   },
   {

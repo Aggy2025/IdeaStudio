@@ -15,6 +15,7 @@ export interface TournamentMatchState {
   playerScore: number;
   rivalScore: number;
   roundHistory: RoundOutcome[];
+  roundOutcomes: [RoundOutcome | null, RoundOutcome | null, RoundOutcome | null];
   activeRoundOutcome: RoundOutcome | null;
   roundEndPauseSeconds: number;
   matchWinner: MatchWinner;
@@ -29,6 +30,7 @@ export function createInitialTournamentState(): TournamentMatchState {
     playerScore: 0,
     rivalScore: 0,
     roundHistory: [],
+    roundOutcomes: [null, null, null],
     activeRoundOutcome: null,
     roundEndPauseSeconds: 0,
     matchWinner: null,
@@ -53,15 +55,47 @@ function resolveDecidedWinner(
   playerScore: number,
   rivalScore: number,
   roundsPlayed: number,
+  currentRoundNumber: number,
 ): MatchWinner {
   if (playerScore >= 2) return 'player';
   if (rivalScore >= 2) return 'rival';
-  if (roundsPlayed >= 3) {
+  if (currentRoundNumber >= 3 || roundsPlayed >= 3) {
     if (playerScore > rivalScore) return 'player';
     if (rivalScore > playerScore) return 'rival';
     return 'draw';
   }
   return null;
+}
+
+export function selectTournamentRound(
+  state: TournamentMatchState,
+  targetRound: 1 | 2 | 3,
+): TournamentMatchState {
+  const prevOutcomes: [RoundOutcome | null, RoundOutcome | null, RoundOutcome | null] =
+    state.roundOutcomes ?? [
+      state.roundHistory[0] ?? null,
+      state.roundHistory[1] ?? null,
+      state.roundHistory[2] ?? null,
+    ];
+  const nextOutcomes: [RoundOutcome | null, RoundOutcome | null, RoundOutcome | null] = [
+    targetRound > 1 ? prevOutcomes[0] : null,
+    targetRound > 2 ? prevOutcomes[1] : null,
+    null,
+  ];
+  const nextHistory = nextOutcomes.filter((x): x is RoundOutcome => x !== null);
+  const playerScore = nextOutcomes.filter((x) => x === 'player_ippon').length;
+  const rivalScore = nextOutcomes.filter((x) => x === 'rival_ippon').length;
+
+  return {
+    roundNumber: targetRound,
+    playerScore,
+    rivalScore,
+    roundHistory: nextHistory,
+    roundOutcomes: nextOutcomes,
+    activeRoundOutcome: null,
+    roundEndPauseSeconds: 0,
+    matchWinner: null,
+  };
 }
 
 export function stepTournamentMatch(
@@ -87,6 +121,7 @@ export function stepTournamentMatch(
       state.playerScore,
       state.rivalScore,
       state.roundHistory.length,
+      state.roundNumber,
     );
     if (decided !== null) {
       return {
@@ -125,14 +160,25 @@ export function stepTournamentMatch(
     return { nextState: state, shouldResetArena: false, roundEndedNow: null };
   }
 
-  const nextPlayerScore = state.playerScore + (outcome === 'player_ippon' ? 1 : 0);
-  const nextRivalScore = state.rivalScore + (outcome === 'rival_ippon' ? 1 : 0);
-  const nextHistory = [...state.roundHistory, outcome];
+  const roundIndex = Math.max(0, Math.min(2, state.roundNumber - 1));
+  const nextOutcomes: [RoundOutcome | null, RoundOutcome | null, RoundOutcome | null] = [
+    ...(state.roundOutcomes ?? [
+      state.roundHistory[0] ?? null,
+      state.roundHistory[1] ?? null,
+      state.roundHistory[2] ?? null,
+    ]),
+  ] as [RoundOutcome | null, RoundOutcome | null, RoundOutcome | null];
+  nextOutcomes[roundIndex] = outcome;
+
+  const nextHistory = nextOutcomes.filter((x): x is RoundOutcome => x !== null);
+  const nextPlayerScore = nextOutcomes.filter((x) => x === 'player_ippon').length;
+  const nextRivalScore = nextOutcomes.filter((x) => x === 'rival_ippon').length;
 
   const immediateWinner = resolveDecidedWinner(
     nextPlayerScore,
     nextRivalScore,
     nextHistory.length,
+    state.roundNumber,
   );
 
   return {
@@ -141,6 +187,7 @@ export function stepTournamentMatch(
       playerScore: nextPlayerScore,
       rivalScore: nextRivalScore,
       roundHistory: nextHistory,
+      roundOutcomes: nextOutcomes,
       activeRoundOutcome: outcome,
       roundEndPauseSeconds: immediateWinner !== null ? 0 : ROUND_TRANSITION_SECONDS,
       matchWinner: immediateWinner,

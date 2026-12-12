@@ -4,12 +4,17 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Code2,
   Crosshair,
   Gamepad2,
   Play,
   RotateCcw,
   Square,
+  StepForward,
+  Target,
   Trophy,
   Zap,
 } from 'lucide-react';
@@ -27,6 +32,7 @@ import {
   type SimControlMode,
   type TournamentMatchState,
 } from '../core/simulator/tournamentMatch';
+import { DOJO_MISSIONS } from '../core/simulator/dojoMissions';
 import { getCopy } from '../core/workspace/presets';
 import { HelpTip } from './HelpTip';
 
@@ -72,6 +78,11 @@ interface SimulatorPanelProps {
   onChangeSimControlMode?: (mode: SimControlMode) => void;
   onManualControlChange?: (patch: Partial<ManualDriveInput>) => void;
   onResetTournament?: () => void;
+  onSelectTournamentRound?: (round: 1 | 2 | 3) => void;
+  activeDebugLine?: number | null;
+  onStepSim?: () => void;
+  completedMissions?: string[];
+  onPrepareMission?: (missionId: string) => void;
   onStartSim: () => void;
   onStopSim: () => void;
   onResetSim: () => void;
@@ -104,6 +115,11 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
   onChangeSimControlMode,
   onManualControlChange,
   onResetTournament,
+  onSelectTournamentRound,
+  activeDebugLine = null,
+  onStepSim,
+  completedMissions = [],
+  onPrepareMission,
   onStartSim,
   onStopSim,
   onResetSim,
@@ -127,6 +143,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
     onChangeViewMode?.(mode);
   };
   const [showSumoV2, setShowSumoV2] = useState(false);
+  const [missionsExpanded, setMissionsExpanded] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const explorerObjRef = useRef<HTMLObjectElement | null>(null);
@@ -968,6 +985,33 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
           </button>
         )}
 
+        {onStepSim && (
+          <button
+            type="button"
+            data-testid="sim-step-btn"
+            onClick={onStepSim}
+            title={
+              lang === 'es'
+                ? 'Ejecutar 1 instrucción paso a paso y resaltar línea/bloque'
+                : 'Execute 1 statement step-by-step and highlight line/block'
+            }
+            className={`px-2.5 py-2 text-xs font-semibold rounded-lg border inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+              activeDebugLine !== null && !simRunning
+                ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-950/60 dark:text-amber-300'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            <StepForward className="w-3.5 h-3.5" />
+            <span>
+              {activeDebugLine !== null && !simRunning
+                ? `L${activeDebugLine}`
+                : lang === 'es'
+                  ? 'Paso'
+                  : 'Step'}
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onResetSim}
@@ -1066,30 +1110,6 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
                 </span>
                 <span className="text-rose-400">{lang === 'es' ? 'Rival' : 'CPU'}</span>
               </div>
-              <div
-                className="hidden sm:flex items-center gap-1 shrink-0"
-                title="Nihon-senbo (Mejor de 3)"
-              >
-                {[0, 1, 2].map((idx) => {
-                  const res = tournament.roundHistory[idx];
-                  return (
-                    <span
-                      key={idx}
-                      className={`w-2 h-2 rounded-full border ${
-                        res === 'player_ippon'
-                          ? 'bg-emerald-400 border-emerald-300 shadow-[0_0_5px_rgba(52,211,153,0.7)]'
-                          : res === 'rival_ippon'
-                            ? 'bg-rose-500 border-rose-400'
-                            : res === 'draw'
-                              ? 'bg-amber-400 border-amber-300'
-                              : idx === tournament.roundNumber - 1 && tournament.matchWinner === null
-                                ? 'bg-sky-500/40 border-sky-400'
-                                : 'bg-slate-700 border-slate-600'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
             </div>
 
             <div className="flex items-center font-extrabold text-emerald-400 whitespace-nowrap shrink-0">
@@ -1100,6 +1120,81 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
               </span>
             </div>
           </div>
+
+          {/* Interactive Round Selector (Nihon-senbo 1 / 2 / 3) */}
+          {onSelectTournamentRound && (
+            <div className="w-full flex flex-col gap-1">
+              <div
+                data-testid="round-selector"
+                role="group"
+                aria-label={lang === 'es' ? 'Elegir ronda' : 'Select round'}
+                className="w-full grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+              >
+                {([1, 2, 3] as const).map((r) => {
+                  const isActive = tournament.roundNumber === r;
+                  const res = tournament.roundOutcomes?.[r - 1] ?? null;
+                  const roundPoseHint =
+                    r === 1
+                      ? lang === 'es'
+                        ? 'Frente a frente (borde trasero)'
+                        : 'Head-On (rear near border)'
+                      : r === 2
+                        ? lang === 'es'
+                          ? 'Lado a lado (direcciones opuestas)'
+                          : 'Side-by-Side (opposite headings)'
+                        : lang === 'es'
+                          ? 'Espalda con espalda'
+                          : 'Back-to-Back';
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      data-testid={`round-btn-${r}`}
+                      aria-pressed={isActive}
+                      title={`${lang === 'es' ? `Ronda ${r}` : `Round ${r}`}: ${roundPoseHint}`}
+                      onClick={() => onSelectTournamentRound(r)}
+                      className={`flex items-center justify-center gap-1.5 py-1 px-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        isActive
+                          ? 'bg-white text-slate-900 shadow-sm border border-slate-200 dark:bg-slate-800 dark:text-white dark:border-slate-700'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full border shrink-0 ${
+                          res === 'player_ippon'
+                            ? 'bg-emerald-400 border-emerald-500 shadow-[0_0_5px_rgba(52,211,153,0.65)]'
+                            : res === 'rival_ippon'
+                              ? 'bg-rose-500 border-rose-600'
+                              : res === 'draw'
+                                ? 'bg-amber-400 border-amber-500'
+                                : isActive
+                                  ? 'bg-sky-500 border-sky-400'
+                                  : 'bg-slate-300 border-slate-400 dark:bg-slate-700 dark:border-slate-600'
+                        }`}
+                      />
+                      <span>{lang === 'es' ? `Ronda ${r}` : `Round ${r}`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                data-testid="round-start-pose-label"
+                className="w-full px-2 py-0.5 text-[10px] text-center font-medium text-slate-500 dark:text-slate-400 truncate"
+              >
+                {startingMode === 0
+                  ? lang === 'es'
+                    ? 'Salida: Frente a frente (borde trasero)'
+                    : 'Start: Head-On (near white border)'
+                  : startingMode === 1
+                    ? lang === 'es'
+                      ? 'Salida: Lado a lado (direcciones opuestas)'
+                      : 'Start: Side-by-Side (opposite directions)'
+                    : lang === 'es'
+                      ? 'Salida: Espalda con espalda'
+                      : 'Start: Back-to-Back'}
+              </div>
+            </div>
+          )}
 
           {/* Match Finished Action Bar */}
           {tournament.matchWinner !== null && onResetTournament && (
@@ -1307,6 +1402,81 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
             ))}
           </div>
 
+          {/* Guided Dojo Missions Accordion */}
+          {onPrepareMission && (
+            <div className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 overflow-hidden">
+              <button
+                type="button"
+                data-testid="dojo-missions-toggle"
+                aria-expanded={missionsExpanded}
+                onClick={() => setMissionsExpanded((v) => !v)}
+                className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <Target className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span>
+                    {lang === 'es' ? 'Misiones del Dojo' : 'Dojo Missions'}
+                  </span>
+                  <span
+                    data-testid="dojo-missions-count"
+                    className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300"
+                  >
+                    {completedMissions.length}/{DOJO_MISSIONS.length}
+                  </span>
+                </span>
+                {missionsExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                )}
+              </button>
+
+              {missionsExpanded && (
+                <div
+                  data-testid="dojo-missions-panel"
+                  className="px-2 pb-2 pt-1 space-y-1.5 border-t border-slate-200/80 dark:border-slate-800"
+                >
+                  {DOJO_MISSIONS.map((m) => {
+                    const done = completedMissions.includes(m.id);
+                    return (
+                      <div
+                        key={m.id}
+                        data-testid={`mission-card-${m.id}`}
+                        className={`rounded-lg border px-2 py-1.5 flex items-start justify-between gap-2 text-[11px] ${
+                          done
+                            ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/40'
+                            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1">
+                            {done && (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            )}
+                            <span className="truncate">
+                              {lang === 'es' ? m.titleEs : m.titleEn}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                            {lang === 'es' ? m.goalEs : m.goalEn}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`mission-prep-${m.id}`}
+                          onClick={() => onPrepareMission(m.id)}
+                          className="px-2 py-1 rounded-md text-[10px] font-semibold bg-sky-600 text-white hover:bg-sky-700 transition-colors shrink-0 whitespace-nowrap"
+                        >
+                          {lang === 'es' ? 'Preparar' : 'Setup'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="w-full flex items-center justify-between gap-2 text-xs pt-1">
             <label
               htmlFor="opponent-select"
@@ -1354,9 +1524,9 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
               onChange={(e) => onChangeStartingMode(Number(e.target.value) as 0 | 1 | 2)}
               className="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-800 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
-              <option value={0}>{lang === 'es' ? '1. De frente (0°)' : '1. Head-On (0°)'}</option>
-              <option value={1}>{lang === 'es' ? '2. De lado (90°)' : '2. Sideways (90°)'}</option>
-              <option value={2}>{lang === 'es' ? '3. De espaldas (180°)' : '3. Back-to-Back (180°)'}</option>
+              <option value={0}>{lang === 'es' ? '1. Frente a frente (Ronda 1)' : '1. Head-On (Round 1)'}</option>
+              <option value={1}>{lang === 'es' ? '2. Lado a lado · opuestos (Ronda 2)' : '2. Side-by-Side · opposite (Round 2)'}</option>
+              <option value={2}>{lang === 'es' ? '3. Espalda con espalda (Ronda 3)' : '3. Back-to-Back (Round 3)'}</option>
             </select>
           </div>
         </div>

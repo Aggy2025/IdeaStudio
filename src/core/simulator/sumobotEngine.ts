@@ -177,27 +177,35 @@ export function computeUltrasonicDistanceCm(
   return -1;
 }
 
-export type StartingMode = 0 | 1 | 2; // 0: De frente, 1: De lado, 2: De espaldas
+export type StartingMode = 0 | 1 | 2; // 0: Frente a frente (R1), 1: Lado a lado opuestos (R2), 2: Espalda con espalda (R3)
+
+export function getStartingModeForRound(roundNumber: number): StartingMode {
+  if (roundNumber === 2) return 1;
+  if (roundNumber === 3) return 2;
+  return 0;
+}
 
 export function createInitialHardwareState(
   opponentMode: OpponentMode = 'patrol',
   startingMode: StartingMode = 0,
 ): SimulatorHardwareState {
   let robot: RobotPose;
-  let opponentX = 16;
+  let opponentX: number;
   let opponentHeading: number;
   if (startingMode === 1) {
-    // De lado: más cerca junto a las líneas Shikiri, ambos a +90°
-    robot = { x: -12, y: 0, heading: Math.PI / 2 };
-    opponentX = 12;
+    // Ronda 2 — Lado a lado en direcciones opuestas (reglamento CENFOTEC)
+    robot = { x: -13, y: 0, heading: -Math.PI / 2 };
+    opponentX = 13;
     opponentHeading = Math.PI / 2;
   } else if (startingMode === 2) {
-    // De espaldas: ambos robots mirando hacia atrás (180°)
-    robot = { x: -16, y: 0, heading: Math.PI };
+    // Ronda 3 — Espalda con espalda (partes posteriores orientadas mutuamente)
+    robot = { x: -14, y: 0, heading: Math.PI };
+    opponentX = 14;
     opponentHeading = 0;
   } else {
-    // De frente: ambos robots mirándose directamente (0°)
-    robot = { x: -16, y: 0, heading: 0 };
+    // Ronda 1 — Frente a frente con la parte trasera cerca del borde blanco
+    robot = { x: -24, y: 0, heading: 0 };
+    opponentX = 24;
     opponentHeading = Math.PI;
   }
   const opponent = {
@@ -442,6 +450,63 @@ interface ExecFrame {
   returnTargetVar?: string;
 }
 
+export interface DebugVariableEntry {
+  name: string;
+  value: string;
+  type: string;
+  scope: 'local' | 'global';
+}
+
+function formatPyDebugValue(v: PyValue): { value: string; type: string } | null {
+  if (v === null) return { value: 'None', type: 'NoneType' };
+  if (typeof v === 'boolean') return { value: v ? 'True' : 'False', type: 'bool' };
+  if (typeof v === 'number') {
+    const formatted = Number.isInteger(v) ? String(v) : String(Number(v.toFixed(3)));
+    return { value: formatted, type: Number.isInteger(v) ? 'int' : 'float' };
+  }
+  if (typeof v === 'string') {
+    const clipped = v.length > 28 ? `${v.slice(0, 25)}...` : v;
+    return { value: `"${clipped}"`, type: 'str' };
+  }
+  if (Array.isArray(v)) {
+    const items = v.slice(0, 6).map((item) => {
+      const formatted = formatPyDebugValue(item);
+      if (formatted) return formatted.value;
+      if (item && typeof item === 'object' && 'pin' in item && typeof item.pin === 'string') {
+        return item.pin;
+      }
+      return 'obj';
+    });
+    const suffix = v.length > 6 ? `, +${v.length - 6}` : '';
+    return { value: `[${items.join(', ')}${suffix}]`, type: `list(${v.length})` };
+  }
+  if (typeof v === 'object' && '__kind' in v && v.__kind === 'dict') {
+    const keys = Object.keys(v.entries);
+    const preview = keys
+      .slice(0, 3)
+      .map((k) => `${k}: ${formatPyDebugValue(v.entries[k])?.value ?? 'obj'}`)
+      .join(', ');
+    return {
+      value: `{${preview}${keys.length > 3 ? ', ...' : ''}}`,
+      type: `dict(${keys.length})`,
+    };
+  }
+  return null;
+}
+
+const BUILTIN_GLOBAL_KEYS = new Set([
+  '__name__',
+  '__last_ret__',
+  'True',
+  'False',
+  'None',
+  'board',
+  'time',
+  'random',
+  'keypad',
+  'math',
+]);
+
 export class CircuitPythonSimVM {
   public globals: Record<string, PyValue> = {};
   public functions: Record<string, { params: string[]; body: Stmt[] }> = {};
@@ -450,6 +515,7 @@ export class CircuitPythonSimVM {
   public finished = false;
   public error: string | null = null;
   public outputs: string[] = [];
+  public currentLine: number | null = null;
   private hardware: SimulatorHardwareState;
   private rngState = 1337;
   private bootReleaseQueued = false;
@@ -471,6 +537,7 @@ export class CircuitPythonSimVM {
     try {
       const stmts = parsePythonBlock(code);
       this.stack = [{ stmts, pc: 0, locals: this.globals }];
+      this.currentLine = stmts[0]?.line ?? null;
     } catch (err) {
       this.error = err instanceof Error ? err.message : String(err);
       this.finished = true;
@@ -648,6 +715,7 @@ export class CircuitPythonSimVM {
       const stmt = frame.stmts[frame.pc];
       frame.pc += 1;
       steps++;
+      this.currentLine = stmt.line;
 
       try {
         this.execStmt(stmt, frame);
@@ -659,6 +727,99 @@ export class CircuitPythonSimVM {
         break;
       }
     }
+  }
+
+  public stepOnce(): { line: number | null; finished: boolean; error: string | null } {
+    if (this.finished || this.error) {
+      return { line: this.currentLine, finished: this.finished, error: this.error };
+    }
+
+    if (this.sleepRemaining > 0) {
+      const dtSlice = Math.min(0.2, Math.max(1 / 30, this.sleepRemaining));
+      this.hardware = stepPhysics(this.hardware, dtSlice);
+      this.sleepRemaining = 0;
+    } else {
+      this.hardware = stepPhysics(this.hardware, 1 / 30);
+    }
+
+    let frameTransitions = 0;
+    while (frameTransitions < 32 && !this.finished && !this.error) {
+      const frame = this.stack[this.stack.length - 1];
+      if (!frame) {
+        this.finished = true;
+        break;
+      }
+
+      if (frame.pc >= frame.stmts.length) {
+        frameTransitions++;
+        if (frame.loopKind === 'while' && frame.whileCond) {
+          const cond = this.evalExpr(frame.whileCond, frame.locals);
+          if (this.isTruthy(cond)) {
+            frame.pc = 0;
+            continue;
+          }
+        } else if (
+          frame.loopKind === 'for' &&
+          frame.forVar &&
+          frame.forItems &&
+          frame.forIdx !== undefined
+        ) {
+          frame.forIdx += 1;
+          if (frame.forIdx < frame.forItems.length) {
+            this.assignTarget(frame.forVar, frame.forItems[frame.forIdx], frame.locals);
+            frame.pc = 0;
+            continue;
+          }
+        }
+
+        this.stack.pop();
+        if (this.stack.length === 0) {
+          this.finished = true;
+        }
+        continue;
+      }
+
+      const stmt = frame.stmts[frame.pc];
+      frame.pc += 1;
+      this.currentLine = stmt.line;
+
+      try {
+        this.execStmt(stmt, frame);
+      } catch (err) {
+        this.error = `Line ${stmt.line}: ${
+          err instanceof Error ? err.message : String(err)
+        }`;
+        this.finished = true;
+      }
+      break;
+    }
+
+    return { line: this.currentLine, finished: this.finished, error: this.error };
+  }
+
+  public getVariablesSnapshot(): DebugVariableEntry[] {
+    const entries: DebugVariableEntry[] = [];
+    const seen = new Set<string>();
+
+    const topFrame = this.stack[this.stack.length - 1];
+    if (topFrame && topFrame.locals !== this.globals) {
+      for (const [name, raw] of Object.entries(topFrame.locals)) {
+        if (name.startsWith('__')) continue;
+        const formatted = formatPyDebugValue(raw);
+        if (!formatted) continue;
+        seen.add(name);
+        entries.push({ name, ...formatted, scope: 'local' });
+      }
+    }
+
+    for (const [name, raw] of Object.entries(this.globals)) {
+      if (BUILTIN_GLOBAL_KEYS.has(name) || name.startsWith('__') || seen.has(name)) continue;
+      const formatted = formatPyDebugValue(raw);
+      if (!formatted) continue;
+      entries.push({ name, ...formatted, scope: 'global' });
+    }
+
+    return entries;
   }
 
   private execStmt(stmt: Stmt, frame: ExecFrame): void {
@@ -1684,31 +1845,43 @@ function parsePythonBlock(source: string): Stmt[] {
   const rawLines = source.split(/\r?\n/);
   const lines: Array<{ indent: number; text: string; lineNo: number }> = [];
 
-  // Handle multiline dict/list literals by joining lines with unclosed brackets/braces/parens
-  const joinedRawLines: string[] = [];
+  // Handle multiline dict/list literals by joining lines while preserving the starting 1-based source line number
+  const joinedRawLines: Array<{ text: string; lineNo: number }> = [];
   let braceDepth = 0;
   let currentBuf = '';
-  for (const raw of rawLines) {
+  let currentStartLine = 1;
+  for (let rawIdx = 0; rawIdx < rawLines.length; rawIdx++) {
+    const raw = rawLines[rawIdx];
     const stripped = stripComment(raw).replace(/\s+$/, '');
     if (!stripped.trim() && braceDepth === 0) continue;
     if (braceDepth > 0) {
       currentBuf += ' ' + stripped.trim();
     } else {
       currentBuf = stripped;
+      currentStartLine = rawIdx + 1;
     }
+    let inQuote: string | null = null;
     for (let ci = 0; ci < stripped.length; ci++) {
       const ch = stripped[ci];
+      if (inQuote) {
+        if (ch === inQuote && stripped[ci - 1] !== '\\') inQuote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inQuote = ch;
+        continue;
+      }
       if (ch === '{' || ch === '[' || ch === '(') braceDepth++;
       else if (ch === '}' || ch === ']' || ch === ')') braceDepth = Math.max(0, braceDepth - 1);
     }
     if (braceDepth === 0 && currentBuf.trim()) {
-      joinedRawLines.push(currentBuf);
+      joinedRawLines.push({ text: currentBuf, lineNo: currentStartLine });
       currentBuf = '';
     }
   }
-  if (currentBuf.trim()) joinedRawLines.push(currentBuf);
+  if (currentBuf.trim()) joinedRawLines.push({ text: currentBuf, lineNo: currentStartLine });
 
-  joinedRawLines.forEach((raw, idx) => {
+  joinedRawLines.forEach(({ text: raw, lineNo }) => {
     const cleaned = raw.replace(/\s+$/, '');
     if (!cleaned.trim()) return;
     const indent = cleaned.match(/^(\s*)/)?.[1].replace(/\t/g, '    ').length ?? 0;
@@ -1719,7 +1892,7 @@ function parsePythonBlock(source: string): Stmt[] {
       .replace(/\btime\.monotonic\b/g, 'monotonic')
       .replace(/\brandom\.choice\b/g, 'choice')
       .replace(/\brandom\.randint\b/g, 'randint');
-    lines.push({ indent, text: normalized, lineNo: idx + 1 });
+    lines.push({ indent, text: normalized, lineNo });
   });
 
   let idx = 0;

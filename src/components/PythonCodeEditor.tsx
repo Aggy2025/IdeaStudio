@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Code2, RefreshCw, Copy, Check, X, Blocks } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 import { getCopy, type WorkspaceFile } from '../core/workspace/presets';
@@ -17,6 +17,7 @@ interface PythonCodeEditorProps {
   onConvertToBlocks: () => void;
   autoSyncToBlocks: boolean;
   onToggleAutoSyncToBlocks: () => void;
+  activeDebugLine?: number | null;
   lang: LangCode;
 }
 
@@ -49,12 +50,14 @@ export const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({
   onConvertToBlocks,
   autoSyncToBlocks,
   onToggleAutoSyncToBlocks,
+  activeDebugLine = null,
   lang,
 }) => {
   const t = getCopy(lang);
   const activeFile = files.find((f) => f.id === activeFileId) ?? files[0];
   const [previewMarkdown, setPreviewMarkdown] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [editorScrollTop, setEditorScrollTop] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const gutterRef = useRef<HTMLDivElement | null>(null);
 
@@ -62,6 +65,19 @@ export const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({
     if (!activeFile) return 1;
     return Math.max(1, activeFile.content.split('\n').length);
   }, [activeFile]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || !activeDebugLine || activeDebugLine < 1) return;
+    const lineTop = 12 + (activeDebugLine - 1) * 24;
+    const lineBottom = lineTop + 24;
+    if (lineTop < el.scrollTop + 24 || lineBottom > el.scrollTop + el.clientHeight - 24) {
+      const targetScroll = Math.max(0, lineTop - el.clientHeight / 2 + 12);
+      el.scrollTop = targetScroll;
+      if (gutterRef.current) gutterRef.current.scrollTop = targetScroll;
+      setEditorScrollTop(targetScroll);
+    }
+  }, [activeDebugLine]);
 
   const handleCopy = async () => {
     if (!activeFile) return;
@@ -293,27 +309,59 @@ export const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({
           <div
             ref={gutterRef}
             aria-hidden="true"
-            className="w-11 shrink-0 select-none overflow-hidden py-3 pr-2 text-right font-mono text-xs leading-6 text-slate-400 bg-slate-50 border-r border-slate-200 dark:bg-slate-900/60 dark:border-slate-800 dark:text-slate-500"
+            className="w-11 shrink-0 select-none overflow-hidden py-3 pr-1.5 text-right font-mono text-xs leading-6 text-slate-400 bg-slate-50 border-r border-slate-200 dark:bg-slate-900/60 dark:border-slate-800 dark:text-slate-500"
           >
-            {Array.from({ length: lineCount }, (_, idx) => (
-              <div key={idx}>{idx + 1}</div>
-            ))}
+            {Array.from({ length: lineCount }, (_, idx) => {
+              const lineNum = idx + 1;
+              const isDebugActive = activeDebugLine === lineNum;
+              return (
+                <div
+                  key={idx}
+                  data-testid={isDebugActive ? 'active-debug-gutter-line' : undefined}
+                  className={
+                    isDebugActive
+                      ? 'bg-amber-400/25 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300 font-bold rounded-l-sm px-1 -mr-1.5 border-r-2 border-amber-500'
+                      : ''
+                  }
+                >
+                  {isDebugActive ? `▶${lineNum}` : lineNum}
+                </div>
+              );
+            })}
           </div>
 
-          <textarea
-            ref={textareaRef}
-            aria-label={`Code editor for ${activeFile.name}`}
-            value={activeFile.content}
-            onChange={(e) => onChangeContent(activeFile.id, e.target.value)}
-            onKeyDown={handleKeyDown}
-            onScroll={(e) => {
-              if (gutterRef.current) {
-                gutterRef.current.scrollTop = e.currentTarget.scrollTop;
-              }
-            }}
-            spellCheck={false}
-            className="flex-1 w-full h-full resize-none bg-transparent py-3 px-4 font-mono text-[13px] leading-6 text-slate-900 dark:text-slate-100 focus:outline-none overflow-auto"
-          />
+          <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+            {activeDebugLine !== null &&
+              activeDebugLine >= 1 &&
+              activeDebugLine <= lineCount && (
+                <div
+                  aria-hidden="true"
+                  data-testid="active-debug-line-highlight"
+                  className="pointer-events-none absolute left-0 right-0 h-6 bg-amber-400/15 dark:bg-amber-500/15 border-l-2 border-amber-500 z-0"
+                  style={{
+                    transform: `translateY(${12 + (activeDebugLine - 1) * 24 - editorScrollTop}px)`,
+                  }}
+                />
+              )}
+
+            <textarea
+              ref={textareaRef}
+              aria-label={`Code editor for ${activeFile.name}`}
+              wrap="off"
+              value={activeFile.content}
+              onChange={(e) => onChangeContent(activeFile.id, e.target.value)}
+              onKeyDown={handleKeyDown}
+              onScroll={(e) => {
+                const top = e.currentTarget.scrollTop;
+                setEditorScrollTop(top);
+                if (gutterRef.current) {
+                  gutterRef.current.scrollTop = top;
+                }
+              }}
+              spellCheck={false}
+              className="relative z-10 w-full h-full resize-none whitespace-pre bg-transparent py-3 px-4 font-mono text-[13px] leading-6 text-slate-900 dark:text-slate-100 focus:outline-none overflow-auto"
+            />
+          </div>
         </div>
       )}
     </div>

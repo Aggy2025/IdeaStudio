@@ -24,4 +24,10 @@ test('searchResponsiveMenu matches Spanish accented queries and English keywords
   const docAndPresetRes = searchResponsiveMenu('ultrasonico', 'es', BLOCKLY_PRESETS, SUMOBOT_DOCS);
   assert.ok(docAndPresetRes.sections.some((s) => s.id === 'lab'));
   assert.ok(docAndPresetRes.docs.length > 0 || docAndPresetRes.presets.length > 0);
+
+  const gamesRes = searchResponsiveMenu('juegos ideasense', 'es', BLOCKLY_PRESETS, SUMOBOT_DOCS);
+  assert.ok(gamesRes.sections.some((s) => s.id === 'ideaplay'));
+
+  const ideaPlayRes = searchResponsiveMenu('ideaplay', 'es', BLOCKLY_PRESETS, SUMOBOT_DOCS);
+  assert.ok(ideaPlayRes.sections.some((s) => s.id === 'ideaplay'));
 });

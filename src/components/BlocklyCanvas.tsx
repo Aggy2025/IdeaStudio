@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly';
 import {
-  generateCircuitPythonFromWorkspace,
+  generateCircuitPythonWithBlockMap,
   getToolboxConfig,
   registerSumobotBlocks,
   type LangCode,
@@ -13,7 +13,9 @@ interface BlocklyCanvasProps {
   presetState: Record<string, unknown> | null;
   presetVersion: number;
   emitOnLoad?: boolean;
+  activeBlockId?: string | null;
   onCodeGenerated: (code: string) => void;
+  onCodeWithMapGenerated?: (code: string, lineToBlockId: Record<number, string>) => void;
 }
 
 const DARK_BLOCKLY_THEME = Blockly.Theme.defineTheme('ideastudio_dark', {
@@ -67,17 +69,21 @@ export const BlocklyCanvas: React.FC<BlocklyCanvasProps> = ({
   presetState,
   presetVersion,
   emitOnLoad = true,
+  activeBlockId = null,
   onCodeGenerated,
+  onCodeWithMapGenerated,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
   const onCodeRef = useRef(onCodeGenerated);
+  const onCodeWithMapRef = useRef(onCodeWithMapGenerated);
   const lastStateRef = useRef<Record<string, unknown> | null>(null);
   const suppressEmitRef = useRef(false);
 
   useEffect(() => {
     onCodeRef.current = onCodeGenerated;
-  }, [onCodeGenerated]);
+    onCodeWithMapRef.current = onCodeWithMapGenerated;
+  }, [onCodeGenerated, onCodeWithMapGenerated]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -127,9 +133,10 @@ export const BlocklyCanvas: React.FC<BlocklyCanvasProps> = ({
 
     const emitCode = () => {
       if (suppressEmitRef.current) return;
-      const code = generateCircuitPythonFromWorkspace(ws);
+      const { code, lineToBlockId } = generateCircuitPythonWithBlockMap(ws);
       lastStateRef.current = Blockly.serialization.workspaces.save(ws);
       onCodeRef.current(code);
+      onCodeWithMapRef.current?.(code, lineToBlockId);
     };
 
     const listener = (event: Blockly.Events.Abstract) => {
@@ -164,6 +171,12 @@ export const BlocklyCanvas: React.FC<BlocklyCanvasProps> = ({
 
   useEffect(() => {
     const ws = workspaceRef.current;
+    if (!ws) return;
+    ws.highlightBlock(activeBlockId ?? null);
+  }, [activeBlockId]);
+
+  useEffect(() => {
+    const ws = workspaceRef.current;
     if (!ws || !presetState) return;
     lastStateRef.current = presetState;
     suppressEmitRef.current = true;
@@ -175,8 +188,9 @@ export const BlocklyCanvas: React.FC<BlocklyCanvasProps> = ({
       suppressEmitRef.current = false;
     }
     if (emitOnLoad) {
-      const code = generateCircuitPythonFromWorkspace(ws);
+      const { code, lineToBlockId } = generateCircuitPythonWithBlockMap(ws);
       onCodeRef.current(code);
+      onCodeWithMapRef.current?.(code, lineToBlockId);
     }
   }, [presetVersion, presetState, emitOnLoad]);
 

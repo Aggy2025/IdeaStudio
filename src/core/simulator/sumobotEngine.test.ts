@@ -4,6 +4,7 @@ import {
   CircuitPythonSimVM,
   computeIrSensors,
   createInitialHardwareState,
+  getStartingModeForRound,
   isPointOnWhiteRing,
   stepPhysics,
 } from './sumobotEngine';
@@ -200,20 +201,28 @@ print(f"IR0={sumo.infrared[0]},DET={sumo.detector},R={col[0]}")
   assert.ok(outs.includes('IR0=815,DET=444,R=0.6'));
 });
 
-test('createInitialHardwareState configures De frente, De lado, and De espaldas Shikiri poses', () => {
+test('createInitialHardwareState configures official CENFOTEC Round 1-3 starting poses', () => {
+  assert.equal(getStartingModeForRound(1), 0);
+  assert.equal(getStartingModeForRound(2), 1);
+  assert.equal(getStartingModeForRound(3), 2);
+
   const frente = createInitialHardwareState('static', 0);
+  assert.equal(frente.robot.x, -24);
+  assert.equal(frente.opponent.x, 24);
   assert.equal(frente.robot.heading, 0);
   assert.equal(frente.opponent.heading, Math.PI);
   assert.ok(frente.ultrasonicCm > 0);
 
   const lado = createInitialHardwareState('static', 1);
-  assert.equal(lado.robot.x, -12);
-  assert.equal(lado.opponent.x, 12);
-  assert.equal(lado.robot.heading, Math.PI / 2);
+  assert.equal(lado.robot.x, -13);
+  assert.equal(lado.opponent.x, 13);
+  assert.equal(lado.robot.heading, -Math.PI / 2);
   assert.equal(lado.opponent.heading, Math.PI / 2);
   assert.equal(lado.ultrasonicCm, -1);
 
   const espaldas = createInitialHardwareState('static', 2);
+  assert.equal(espaldas.robot.x, -14);
+  assert.equal(espaldas.opponent.x, 14);
   assert.equal(espaldas.robot.heading, Math.PI);
   assert.equal(espaldas.opponent.heading, 0);
   assert.equal(espaldas.ultrasonicCm, -1);
@@ -226,6 +235,64 @@ test('stepPhysics pushes static rival completely outside the ring along +X axis'
   }
   assert.equal(hw.opponentOutOfRing, true);
   assert.ok(hw.opponent.x > 46.5);
+});
+
+test('CircuitPythonSimVM.stepOnce steps line-by-line and exposes live variables snapshot', () => {
+  const code = [
+    'from ideaboard import IdeaBoard',
+    'ib = IdeaBoard()',
+    'vel = 0.75',
+    'sensores = [1, 0, 1, 0]',
+    'nombre = "SumoBot"',
+    'ib.motor_1.throttle = vel',
+  ].join('\n');
+
+  const vm = new CircuitPythonSimVM(code, createInitialHardwareState('none', 0));
+  assert.equal(vm.currentLine, 2);
+
+  const s1 = vm.stepOnce(); // ib = IdeaBoard()
+  assert.equal(s1.line, 2);
+  const s2 = vm.stepOnce(); // vel = 0.75
+  assert.equal(s2.line, 3);
+  const s3 = vm.stepOnce(); // sensores = ...
+  assert.equal(s3.line, 4);
+  const s4 = vm.stepOnce(); // nombre = ...
+  assert.equal(s4.line, 5);
+
+  const vars = vm.getVariablesSnapshot();
+  assert.deepEqual(
+    vars.map((v) => [v.name, v.value, v.type]),
+    [
+      ['vel', '0.75', 'float'],
+      ['sensores', '[1, 0, 1, 0]', 'list(4)'],
+      ['nombre', '"SumoBot"', 'str'],
+    ],
+  );
+
+  const s5 = vm.stepOnce(); // ib.motor_1.throttle = vel
+  assert.equal(s5.line, 6);
+  assert.equal(vm.getHardwareState().motor1, 0.75);
+});
+
+test('CircuitPythonSimVM preserves exact 1-based line numbers across comments, blanks, and multiline calls', () => {
+  const code = [
+    '# Comentario inicial', // line 1
+    '', // line 2
+    'from ideaboard import IdeaBoard', // line 3
+    '', // line 4
+    'def suma(a,', // line 5
+    '         b):', // line 6
+    '    return a + b', // line 7
+    '', // line 8
+    'total = suma(2, 3)', // line 9
+    'final = total * 2', // line 10
+  ].join('\n');
+
+  const vm = new CircuitPythonSimVM(code, createInitialHardwareState('none', 0));
+  assert.equal(vm.currentLine, 5);
+  assert.equal(vm.stepOnce().line, 5); // def suma(...)
+  assert.equal(vm.stepOnce().line, 9); // total = suma(2, 3)
+  assert.equal(vm.stepOnce().line, 10); // final = total * 2
 });
 
 
