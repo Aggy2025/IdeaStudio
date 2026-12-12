@@ -21,6 +21,7 @@ import { WebSerialCircuitPythonClient } from './core/serial/webSerialClient';
 import {
   CircuitPythonSimVM,
   createInitialHardwareState,
+  createTestBenchHardwareState,
   getStartingModeForRound,
   stepPhysics,
   type DebugVariableEntry,
@@ -41,6 +42,8 @@ import {
   stepTournamentMatch,
   type ManualDriveInput,
   type SimControlMode,
+  type SimPurposeMode,
+  type TestBenchScenario,
   type TournamentMatchState,
 } from './core/simulator/tournamentMatch';
 import {
@@ -138,6 +141,8 @@ export default function App() {
 
   // Simulator state
   const [simViewMode, setSimViewMode] = useState<SimViewMode>('dojo');
+  const [simPurpose, setSimPurpose] = useState<SimPurposeMode>('battle');
+  const [testScenario, setTestScenario] = useState<TestBenchScenario>('center');
   const [simControlMode, setSimControlMode] = useState<SimControlMode>('program');
   const [opponentMode, setOpponentMode] = useState<OpponentMode>('patrol');
   const [startingMode, setStartingMode] = useState<StartingMode>(0);
@@ -391,6 +396,25 @@ export default function App() {
       setSimViewMode('explorer');
     } else if (target.path.startsWith('Sumobot_v2/')) {
       setSimViewMode('board');
+    } else if (
+      target.name === 'test_motores.py' ||
+      target.name === 'retroceso.py' ||
+      target.name === 'code_4IR.py' ||
+      target.name === 'code_boton0.py' ||
+      target.name === 'code_line_follow.py'
+    ) {
+      const nextScenario: TestBenchScenario =
+        target.name === 'code_line_follow.py' ? 'white_line' : 'center';
+      setSimRunning(false);
+      vmRef.current = null;
+      setActiveDebugLine(null);
+      setDebugVariables([]);
+      setSimViewMode('dojo');
+      setSimPurpose('test');
+      setTestScenario(nextScenario);
+      const freshHw = createTestBenchHardwareState(nextScenario);
+      hardwareRef.current = freshHw;
+      setHardware(freshHw);
     }
 
     let resolvedTarget = target;
@@ -992,6 +1016,19 @@ export default function App() {
     [opponentMode, appendLog, lang],
   );
 
+  const buildDojoInitialHardware = useCallback(
+    (
+      purpose: SimPurposeMode,
+      oppMode: OpponentMode,
+      startMode: StartingMode,
+      scenario: TestBenchScenario,
+    ) =>
+      purpose === 'test'
+        ? createTestBenchHardwareState(scenario)
+        : createInitialHardwareState(oppMode, startMode),
+    [],
+  );
+
   const handleStartSim = useCallback(() => {
     // Resume if paused mid-step with a valid VM in program mode
     if (
@@ -999,7 +1036,7 @@ export default function App() {
       vmRef.current &&
       !vmRef.current.finished &&
       !vmRef.current.error &&
-      tournamentRef.current.matchWinner === null &&
+      (simPurpose === 'test' || tournamentRef.current.matchWinner === null) &&
       activeDebugLine !== null
     ) {
       setSimRunning(true);
@@ -1011,7 +1048,7 @@ export default function App() {
     }
 
     let effectiveStartingMode = startingMode;
-    if (tournamentRef.current.matchWinner !== null) {
+    if (simPurpose === 'battle' && tournamentRef.current.matchWinner !== null) {
       const freshTournament = createInitialTournamentState();
       tournamentRef.current = freshTournament;
       setTournament(freshTournament);
@@ -1019,7 +1056,12 @@ export default function App() {
       setStartingMode(effectiveStartingMode);
     }
 
-    const freshHw = createInitialHardwareState(opponentMode, effectiveStartingMode);
+    const freshHw = buildDojoInitialHardware(
+      simPurpose,
+      opponentMode,
+      effectiveStartingMode,
+      testScenario,
+    );
     hardwareRef.current = freshHw;
 
     if (simControlMode === 'manual') {
@@ -1087,7 +1129,7 @@ export default function App() {
     }
 
     let effectiveStartingMode = startingMode;
-    if (tournamentRef.current.matchWinner !== null) {
+    if (simPurpose === 'battle' && tournamentRef.current.matchWinner !== null) {
       const freshTournament = createInitialTournamentState();
       tournamentRef.current = freshTournament;
       setTournament(freshTournament);
@@ -1100,7 +1142,12 @@ export default function App() {
     }
 
     if (!vmRef.current || vmRef.current.finished || vmRef.current.error) {
-      const baseHw = createInitialHardwareState(opponentMode, effectiveStartingMode);
+      const baseHw = buildDojoInitialHardware(
+        simPurpose,
+        opponentMode,
+        effectiveStartingMode,
+        testScenario,
+      );
       const vm = new CircuitPythonSimVM(getCodeToSimulate(), baseHw);
       vmRef.current = vm;
       if (vm.error) {
@@ -1129,13 +1176,25 @@ export default function App() {
       );
     }
 
-    if (simViewMode === 'dojo') {
+    if (simViewMode === 'dojo' && simPurpose === 'battle') {
       const tRes = stepTournamentMatch(tournamentRef.current, nextHw, 1 / 30);
       tournamentRef.current = tRes.nextState;
       setTournament(tRes.nextState);
       evaluateAndRecordMissions(nextHw, tRes.nextState, 'program');
     }
-  }, [simControlMode, startingMode, opponentMode, getCodeToSimulate, appendLog, lang, simViewMode, evaluateAndRecordMissions]);
+  }, [
+    simControlMode,
+    simPurpose,
+    testScenario,
+    startingMode,
+    opponentMode,
+    buildDojoInitialHardware,
+    getCodeToSimulate,
+    appendLog,
+    lang,
+    simViewMode,
+    evaluateAndRecordMissions,
+  ]);
 
   const handleStopSim = useCallback(() => {
     setSimRunning(false);
@@ -1171,10 +1230,15 @@ export default function App() {
     setTournament(freshTournament);
     const r1StartingMode = getStartingModeForRound(1);
     setStartingMode(r1StartingMode);
-    const freshHw = createInitialHardwareState(opponentMode, r1StartingMode);
+    const freshHw = buildDojoInitialHardware(
+      simPurpose,
+      opponentMode,
+      r1StartingMode,
+      testScenario,
+    );
     hardwareRef.current = freshHw;
     setHardware(freshHw);
-  }, [opponentMode]);
+  }, [simPurpose, opponentMode, testScenario, buildDojoInitialHardware]);
 
   const handleSelectTournamentRound = useCallback(
     (round: 1 | 2 | 3) => {
@@ -1220,6 +1284,7 @@ export default function App() {
     (missionId: string) => {
       const mission = DOJO_MISSIONS.find((m) => m.id === missionId);
       if (!mission) return;
+      setSimPurpose('battle');
       setSimRunning(false);
       vmRef.current = null;
       setActiveDebugLine(null);
@@ -1252,6 +1317,60 @@ export default function App() {
     handleResetTournament();
   }, [handleResetTournament]);
 
+  const handleChangeSimPurpose = useCallback(
+    (nextPurpose: SimPurposeMode) => {
+      setSimRunning(false);
+      vmRef.current = null;
+      setActiveDebugLine(null);
+      setDebugVariables([]);
+      pressedKeysRef.current.clear();
+      const zeroInput: ManualDriveInput = { forward: 0, turn: 0, turbo: false };
+      manualInputRef.current = zeroInput;
+      setManualInput(zeroInput);
+      const freshTournament = createInitialTournamentState();
+      tournamentRef.current = freshTournament;
+      setTournament(freshTournament);
+      setSimPurpose(nextPurpose);
+      const freshHw = buildDojoInitialHardware(
+        nextPurpose,
+        opponentMode,
+        startingMode,
+        testScenario,
+      );
+      hardwareRef.current = freshHw;
+      setHardware(freshHw);
+      appendLog(
+        'system',
+        nextPurpose === 'test'
+          ? lang === 'es'
+            ? 'Modo Prueba Libre activo: prueba motores, luces o sensores sin reglas de torneo.'
+            : 'Free Test mode active: test motors, LEDs, or sensors without tournament rules.'
+          : lang === 'es'
+            ? 'Modo Batalla activo: torneo Nihon-senbo 1v1 al mejor de 3 rondas.'
+            : 'Battle mode active: Best-of-3 Nihon-senbo 1v1 tournament.',
+      );
+    },
+    [opponentMode, startingMode, testScenario, buildDojoInitialHardware, appendLog, lang],
+  );
+
+  const handleChangeTestScenario = useCallback(
+    (nextScenario: TestBenchScenario) => {
+      setSimRunning(false);
+      vmRef.current = null;
+      setActiveDebugLine(null);
+      setDebugVariables([]);
+      pressedKeysRef.current.clear();
+      const zeroInput: ManualDriveInput = { forward: 0, turn: 0, turbo: false };
+      manualInputRef.current = zeroInput;
+      setManualInput(zeroInput);
+      setTestScenario(nextScenario);
+      const freshHw = createTestBenchHardwareState(nextScenario);
+      hardwareRef.current = freshHw;
+      setHardware(freshHw);
+    },
+    [],
+  );
+
   const handleChangeSimControlMode = useCallback(
     (mode: SimControlMode) => {
       setSimControlMode(mode);
@@ -1263,6 +1382,12 @@ export default function App() {
       const zeroInput: ManualDriveInput = { forward: 0, turn: 0, turbo: false };
       manualInputRef.current = zeroInput;
       setManualInput(zeroInput);
+      if (simPurpose === 'test') {
+        const freshHw = createTestBenchHardwareState(testScenario);
+        hardwareRef.current = freshHw;
+        setHardware(freshHw);
+        return;
+      }
       const currentRound = (
         tournamentRef.current.roundNumber === 2 || tournamentRef.current.roundNumber === 3
           ? tournamentRef.current.roundNumber
@@ -1277,7 +1402,7 @@ export default function App() {
       hardwareRef.current = freshHw;
       setHardware(freshHw);
     },
-    [opponentMode],
+    [opponentMode, simPurpose, testScenario],
   );
 
   const handleManualControlChange = useCallback(
@@ -1289,12 +1414,15 @@ export default function App() {
         (patch.forward !== undefined && patch.forward !== 0) ||
         (patch.turn !== undefined && patch.turn !== 0)
       ) {
-        if (!simRunning && tournamentRef.current.matchWinner === null) {
+        if (
+          !simRunning &&
+          (simPurpose === 'test' || tournamentRef.current.matchWinner === null)
+        ) {
           setSimRunning(true);
         }
       }
     },
-    [simRunning],
+    [simRunning, simPurpose],
   );
 
   useEffect(() => {
@@ -1389,7 +1517,8 @@ export default function App() {
     if (!simRunning) return;
     const timer = window.setInterval(() => {
       let nextHw: SimulatorHardwareState;
-      const inRoundTransition = tournamentRef.current.activeRoundOutcome !== null;
+      const inRoundTransition =
+        simPurpose === 'battle' && tournamentRef.current.activeRoundOutcome !== null;
 
       if (simControlMode === 'manual') {
         if (inRoundTransition) {
@@ -1452,7 +1581,7 @@ export default function App() {
         }
       }
 
-      if (simViewMode === 'dojo') {
+      if (simViewMode === 'dojo' && simPurpose === 'battle') {
         const tRes = stepTournamentMatch(tournamentRef.current, nextHw, 1 / 30);
         tournamentRef.current = tRes.nextState;
         setTournament(tRes.nextState);
@@ -1541,7 +1670,7 @@ export default function App() {
       setHardware(nextHw);
     }, 33);
     return () => window.clearInterval(timer);
-  }, [simRunning, simControlMode, simViewMode, opponentMode, startingMode, getCodeToSimulate, appendLog, lang, evaluateAndRecordMissions]);
+  }, [simRunning, simControlMode, simPurpose, testScenario, simViewMode, opponentMode, startingMode, getCodeToSimulate, appendLog, lang, evaluateAndRecordMissions]);
 
   const handleSendReplCommand = async (cmd: string) => {
     setConsoleCollapsed(false);
@@ -1628,11 +1757,18 @@ export default function App() {
   const handleLoadBlocklyPreset = (presetId: string) => {
     const found = BLOCKLY_PRESETS.find((p) => p.id === presetId);
     if (!found) return;
+    setSimRunning(false);
+    vmRef.current = null;
+    setActiveDebugLine(null);
+    setDebugVariables([]);
     setCodeManuallyEdited(false);
     setEmitOnLoad(true);
     setPresetState(found.state);
     setPresetVersion((v) => v + 1);
     setActiveFileId('local-code-py');
+    const freshTournament = createInitialTournamentState();
+    tournamentRef.current = freshTournament;
+    setTournament(freshTournament);
     if (
       presetId === 'iss_simple' ||
       presetId === 'iss_weather' ||
@@ -1642,8 +1778,28 @@ export default function App() {
       setSimViewMode('explorer');
     } else if (presetId.startsWith('iss_sumov2')) {
       setSimViewMode('board');
+    } else if (
+      presetId === 'sumo_test_motores' ||
+      presetId === 'sumo_monitor_4ir' ||
+      presetId === 'ideaboard_rainbow_button' ||
+      presetId === 'ideaboard_retroceso_seguro'
+    ) {
+      setSimViewMode('dojo');
+      setSimPurpose('test');
+      setTestScenario('center');
+      const freshHw = createTestBenchHardwareState('center');
+      hardwareRef.current = freshHw;
+      setHardware(freshHw);
+    } else if (presetId === 'sumo_line_follow') {
+      setSimViewMode('dojo');
+      setSimPurpose('test');
+      setTestScenario('white_line');
+      const freshHw = createTestBenchHardwareState('white_line');
+      hardwareRef.current = freshHw;
+      setHardware(freshHw);
     } else if (presetId.startsWith('sumo') || presetId.startsWith('iss_sumo')) {
       setSimViewMode('dojo');
+      setSimPurpose('battle');
     }
     if (editorMode === 'code') setEditorMode('split');
     setExamplesOpen(false);
@@ -2144,6 +2300,10 @@ export default function App() {
                   viewMode={simViewMode}
                   onChangeViewMode={setSimViewMode}
                   tournament={tournament}
+                  simPurpose={simPurpose}
+                  onChangeSimPurpose={handleChangeSimPurpose}
+                  testScenario={testScenario}
+                  onChangeTestScenario={handleChangeTestScenario}
                   simControlMode={simControlMode}
                   manualInput={manualInput}
                   onChangeSimControlMode={handleChangeSimControlMode}

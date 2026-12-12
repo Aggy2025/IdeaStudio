@@ -14,13 +14,16 @@ import {
   RotateCcw,
   Square,
   StepForward,
+  Swords,
   Target,
   Trophy,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import type { LangCode } from '../core/blockly/sumobotBlocks';
 import { explainRobotBehavior } from '../core/pedagogy/learningHelpers';
 import {
+  describeMotorDriveState,
   DOJO_SPECS,
   type OpponentMode,
   type StartingMode,
@@ -30,6 +33,8 @@ import {
   createInitialTournamentState,
   type ManualDriveInput,
   type SimControlMode,
+  type SimPurposeMode,
+  type TestBenchScenario,
   type TournamentMatchState,
 } from '../core/simulator/tournamentMatch';
 import { DOJO_MISSIONS } from '../core/simulator/dojoMissions';
@@ -73,6 +78,10 @@ interface SimulatorPanelProps {
   viewMode?: SimViewMode;
   onChangeViewMode?: (mode: SimViewMode) => void;
   tournament?: TournamentMatchState;
+  simPurpose?: SimPurposeMode;
+  onChangeSimPurpose?: (purpose: SimPurposeMode) => void;
+  testScenario?: TestBenchScenario;
+  onChangeTestScenario?: (scenario: TestBenchScenario) => void;
   simControlMode?: SimControlMode;
   manualInput?: ManualDriveInput;
   onChangeSimControlMode?: (mode: SimControlMode) => void;
@@ -110,6 +119,10 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
   viewMode: controlledViewMode,
   onChangeViewMode,
   tournament = DEFAULT_TOURNAMENT,
+  simPurpose = 'battle',
+  onChangeSimPurpose,
+  testScenario = 'center',
+  onChangeTestScenario,
   simControlMode = 'program',
   manualInput = DEFAULT_MANUAL_INPUT,
   onChangeSimControlMode,
@@ -217,6 +230,12 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
     const rx = cx + toPx(hardware.robot.x);
     const ry = cy + toPx(hardware.robot.y);
     const rHeading = hardware.robot.heading;
+
+    // Reset transient skid marks/sparks whenever hardware returns to a fresh pose
+    if (hardware.trail.length <= 1 && !simRunning) {
+      skidMarksRef.current = [];
+      sparksRef.current = [];
+    }
 
     // 1. Tire skid marks (Rubber tracks left on tournament mat)
     const isMoving = Math.abs(hardware.motor1) > 0.08 || Math.abs(hardware.motor2) > 0.08;
@@ -530,7 +549,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
       ctx.font = 'bold 8px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('RIVAL 02', 0, 0);
+      ctx.fillText(simPurpose === 'test' ? 'OBJETO' : 'RIVAL 02', 0, 0);
 
       // Rival Front Optical Sensor Eyes
       ctx.fillStyle = '#ef4444';
@@ -851,13 +870,14 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
       ctx.restore();
     });
 
-    // 15. Official Referee Decision Banner Overlay
+    // 15. Official Referee Decision Banner Overlay (Battle Mode only)
     if (
-      tournament.matchWinner !== null ||
-      tournament.activeRoundOutcome !== null ||
-      hardware.opponentOutOfRing ||
-      hardware.outOfRing ||
-      hardware.elapsedSeconds >= 90
+      simPurpose === 'battle' &&
+      (tournament.matchWinner !== null ||
+        tournament.activeRoundOutcome !== null ||
+        hardware.opponentOutOfRing ||
+        hardware.outOfRing ||
+        hardware.elapsedSeconds >= 90)
     ) {
       ctx.save();
       const bW = size * 0.86;
@@ -955,7 +975,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
 
       ctx.restore();
     }
-  }, [hardware, viewMode, simRunning, lang, tournament]);
+  }, [hardware, viewMode, simRunning, lang, tournament, simPurpose]);
 
   const [r, g, b] = hardware.pixel;
   const pixelColor = `rgb(${r}, ${g}, ${b})`;
@@ -1054,6 +1074,66 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
       {/* Stage */}
       {viewMode === 'dojo' && (
         <div className="flex flex-col items-center gap-2">
+          {/* Purpose Mode Toggle: Estrategia de batalla | Motores / Prueba libre */}
+          {onChangeSimPurpose && (
+            <div className="w-full space-y-1">
+              <div
+                data-testid="sim-purpose-toggle"
+                role="group"
+                aria-label={lang === 'es' ? 'Objetivo de la simulación' : 'Simulation purpose'}
+                className="w-full grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/70"
+              >
+                <button
+                  type="button"
+                  data-testid="sim-purpose-battle"
+                  aria-pressed={simPurpose === 'battle'}
+                  title={
+                    lang === 'es'
+                      ? 'Probar estrategia de combate 1v1 con reglas de torneo Nihon-senbo'
+                      : 'Test 1v1 combat strategy with Nihon-senbo tournament rules'
+                  }
+                  onClick={() => onChangeSimPurpose('battle')}
+                  className={`py-1 px-1.5 text-[11px] font-semibold rounded-md inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+                    simPurpose === 'battle'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Swords className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'es' ? 'Batalla' : 'Battle'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="sim-purpose-test"
+                  aria-pressed={simPurpose === 'test'}
+                  title={
+                    lang === 'es'
+                      ? 'Probar código de motores, giros, luces o sensores sin rival ni reglas de torneo'
+                      : 'Test motors, turns, lights, or sensors freely without rival or match stops'
+                  }
+                  onClick={() => onChangeSimPurpose('test')}
+                  className={`py-1 px-1.5 text-[11px] font-semibold rounded-md inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+                    simPurpose === 'test'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'es' ? 'Motores / Libre' : 'Motors / Free'}</span>
+                </button>
+              </div>
+              <div className="px-1 text-[10px] text-center text-slate-500 dark:text-slate-400">
+                {simPurpose === 'battle'
+                  ? lang === 'es'
+                    ? 'Modo torneo 1v1 · Rondas e Ippon activos'
+                    : '1v1 Tournament mode · Rounds & Ippon active'
+                  : lang === 'es'
+                    ? 'Prueba libre · Motores, sensores y código sin torneo'
+                    : 'Free test · Motors, sensors & code without tournament'}
+              </div>
+            </div>
+          )}
+
           {/* Control Mode Toggle: Código | Manual */}
           {onChangeSimControlMode && (
             <div
@@ -1090,39 +1170,70 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
             </div>
           )}
 
-          {/* Official Best-of-3 Nihon-senbo Scoreboard & Countdown */}
-          <div
-            data-testid="tournament-scoreboard"
-            className="w-full bg-slate-900 border border-slate-800 text-slate-100 px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-mono shadow-md"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="inline-flex items-center gap-1 text-sky-400 font-bold text-[10px] bg-sky-950/80 px-1.5 py-0.5 rounded border border-sky-800/60 whitespace-nowrap">
-                <span>{`R${tournament.roundNumber}/3`}</span>
-              </span>
-              <div className="flex items-center gap-1 text-[11px] font-extrabold whitespace-nowrap">
-                <span className="text-sky-300">{lang === 'es' ? 'Tú' : 'You'}</span>
-                <span data-testid="score-player" className="text-white tabular-nums">
-                  {tournament.playerScore}
+          {/* Test Bench Scenario Selector (Test Mode only) */}
+          {simPurpose === 'test' && onChangeTestScenario && (
+            <div className="w-full flex items-center justify-between gap-2 text-xs px-2 py-1.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900/60">
+              <label
+                htmlFor="test-scenario-select"
+                className="text-emerald-900 dark:text-emerald-200 font-semibold text-[11px] whitespace-nowrap"
+              >
+                {lang === 'es' ? 'Escenario' : 'Scenario'}
+              </label>
+              <select
+                id="test-scenario-select"
+                data-testid="test-scenario-select"
+                value={testScenario}
+                onChange={(e) => onChangeTestScenario(e.target.value as TestBenchScenario)}
+                className="px-2 py-1 rounded-md border border-emerald-200 bg-white text-slate-800 text-[11px] dark:border-emerald-800 dark:bg-slate-900 dark:text-slate-100 max-w-[175px]"
+              >
+                <option value="center">
+                  {lang === 'es' ? 'Centro libre (Motores)' : 'Free center (Motors)'}
+                </option>
+                <option value="sonar_target">
+                  {lang === 'es' ? 'Objeto 20 cm (Sonar)' : '20 cm Target (Sonar)'}
+                </option>
+                <option value="white_line">
+                  {lang === 'es' ? 'Borde blanco (IR)' : 'White border (IR)'}
+                </option>
+              </select>
+            </div>
+          )}
+
+          {/* Official Best-of-3 Nihon-senbo Scoreboard & Countdown (Battle Mode only) */}
+          {simPurpose === 'battle' && (
+            <div
+              data-testid="tournament-scoreboard"
+              className="w-full bg-slate-900 border border-slate-800 text-slate-100 px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-mono shadow-md"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex items-center gap-1 text-sky-400 font-bold text-[10px] bg-sky-950/80 px-1.5 py-0.5 rounded border border-sky-800/60 whitespace-nowrap">
+                  <span>{`R${tournament.roundNumber}/3`}</span>
                 </span>
-                <span className="text-slate-500">-</span>
-                <span data-testid="score-rival" className="text-white tabular-nums">
-                  {tournament.rivalScore}
+                <div className="flex items-center gap-1 text-[11px] font-extrabold whitespace-nowrap">
+                  <span className="text-sky-300">{lang === 'es' ? 'Tú' : 'You'}</span>
+                  <span data-testid="score-player" className="text-white tabular-nums">
+                    {tournament.playerScore}
+                  </span>
+                  <span className="text-slate-500">-</span>
+                  <span data-testid="score-rival" className="text-white tabular-nums">
+                    {tournament.rivalScore}
+                  </span>
+                  <span className="text-rose-400">{lang === 'es' ? 'Rival' : 'CPU'}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center font-extrabold text-emerald-400 whitespace-nowrap shrink-0">
+                <span className="tabular-nums tracking-wide">
+                  ⏱ {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) / 60)).padStart(2, '0')}:
+                  {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) % 60)).padStart(2, '0')}.
+                  {String(Math.floor((Math.max(0, 90 - hardware.elapsedSeconds) % 1) * 10))}
                 </span>
-                <span className="text-rose-400">{lang === 'es' ? 'Rival' : 'CPU'}</span>
               </div>
             </div>
+          )}
 
-            <div className="flex items-center font-extrabold text-emerald-400 whitespace-nowrap shrink-0">
-              <span className="tabular-nums tracking-wide">
-                ⏱ {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) / 60)).padStart(2, '0')}:
-                {String(Math.floor(Math.max(0, 90 - hardware.elapsedSeconds) % 60)).padStart(2, '0')}.
-                {String(Math.floor((Math.max(0, 90 - hardware.elapsedSeconds) % 1) * 10))}
-              </span>
-            </div>
-          </div>
-
-          {/* Interactive Round Selector (Nihon-senbo 1 / 2 / 3) */}
-          {onSelectTournamentRound && (
+          {/* Interactive Round Selector (Battle Mode only) */}
+          {simPurpose === 'battle' && onSelectTournamentRound && (
             <div className="w-full flex flex-col gap-1">
               <div
                 data-testid="round-selector"
@@ -1196,8 +1307,8 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
             </div>
           )}
 
-          {/* Match Finished Action Bar */}
-          {tournament.matchWinner !== null && onResetTournament && (
+          {/* Match Finished Action Bar (Battle Mode only) */}
+          {simPurpose === 'battle' && tournament.matchWinner !== null && onResetTournament && (
             <div
               data-testid="tournament-winner-bar"
               className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs ${
@@ -1245,12 +1356,20 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
               />
               <span className="font-medium text-slate-700 dark:text-slate-300">
                 {hardware.ultrasonicCm > 0
-                  ? lang === 'es'
-                    ? `¡Rival fijado! a ${hardware.ultrasonicCm.toFixed(1)} cm`
-                    : `Target Locked! at ${hardware.ultrasonicCm.toFixed(1)} cm`
-                  : lang === 'es'
-                    ? 'Radar HC-SR04 escaneando (45 cm)...'
-                    : 'HC-SR04 Radar scanning (45 cm)...'}
+                  ? simPurpose === 'test'
+                    ? lang === 'es'
+                      ? `Objeto detectado a ${hardware.ultrasonicCm.toFixed(1)} cm`
+                      : `Object detected at ${hardware.ultrasonicCm.toFixed(1)} cm`
+                    : lang === 'es'
+                      ? `¡Rival fijado! a ${hardware.ultrasonicCm.toFixed(1)} cm`
+                      : `Target Locked! at ${hardware.ultrasonicCm.toFixed(1)} cm`
+                  : simPurpose === 'test'
+                    ? lang === 'es'
+                      ? 'HC-SR04: sin obstáculo al frente'
+                      : 'HC-SR04: path clear ahead'
+                    : lang === 'es'
+                      ? 'Radar HC-SR04 escaneando (45 cm)...'
+                      : 'HC-SR04 Radar scanning (45 cm)...'}
               </span>
             </div>
             {hardware.ultrasonicCm > 0 && (
@@ -1402,8 +1521,104 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
             ))}
           </div>
 
-          {/* Guided Dojo Missions Accordion */}
-          {onPrepareMission && (
+          {/* Motor & Hardware Live Test Bench (Test Mode only) */}
+          {simPurpose === 'test' && (() => {
+            const driveState = describeMotorDriveState(hardware.motor1, hardware.motor2, lang);
+            const renderMotorMeter = (label: string, val: number) => {
+              const pct = Math.min(100, Math.abs(val) * 100);
+              const isForward = val >= 0;
+              return (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium text-slate-600 dark:text-slate-300">{label}</span>
+                    <span
+                      className={`font-mono font-bold tabular-nums ${
+                        Math.abs(val) <= 0.04
+                          ? 'text-slate-400'
+                          : isForward
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {val > 0 ? `+${val.toFixed(2)}` : val.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="relative h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div className="absolute left-1/2 top-0 bottom-0 w-[1px] bg-slate-400/70 z-10" />
+                    <div
+                      className={`absolute top-0 bottom-0 transition-all duration-75 ${
+                        isForward ? 'bg-emerald-500' : 'bg-rose-500'
+                      }`}
+                      style={{
+                        left: isForward ? '50%' : `${50 - pct / 2}%`,
+                        width: `${pct / 2}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            };
+            return (
+              <div
+                data-testid="motor-bench-panel"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/70 p-2.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                    {lang === 'es' ? 'Banco de Motores' : 'Motor Test Bench'}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                      driveState.tone === 'idle'
+                        ? 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                        : driveState.tone === 'forward'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : driveState.tone === 'reverse'
+                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                    }`}
+                  >
+                    {driveState.label}
+                  </span>
+                </div>
+
+                {renderMotorMeter(lang === 'es' ? 'Motor 1 (Izq.)' : 'Motor 1 (Left)', hardware.motor1)}
+                {renderMotorMeter(lang === 'es' ? 'Motor 2 (Der.)' : 'Motor 2 (Right)', hardware.motor2)}
+
+                <div className="pt-1 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 text-[10px]">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className="w-3 h-3 rounded-full border border-slate-400 shrink-0"
+                      style={{ backgroundColor: r + g + b > 0 ? pixelColor : '#1e293b' }}
+                      title={`NeoPixel RGB(${r}, ${g}, ${b})`}
+                    />
+                    <span className="font-mono text-slate-600 dark:text-slate-400 truncate">
+                      {`Servo ${Math.round(hardware.servo1Angle)}°`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="test-bench-boot-btn"
+                    onMouseDown={() => onBootPressChange(true)}
+                    onMouseUp={() => onBootPressChange(false)}
+                    onMouseLeave={() => onBootPressChange(false)}
+                    onTouchStart={() => onBootPressChange(true)}
+                    onTouchEnd={() => onBootPressChange(false)}
+                    className={`px-2 py-0.5 rounded border font-semibold transition-colors whitespace-nowrap ${
+                      hardware.bootPressed
+                        ? 'bg-sky-600 text-white border-sky-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    BOOT (IO0)
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Guided Dojo Missions Accordion (Battle Mode only) */}
+          {simPurpose === 'battle' && onPrepareMission && (
             <div className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 overflow-hidden">
               <button
                 type="button"
@@ -1477,58 +1692,62 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
             </div>
           )}
 
-          <div className="w-full flex items-center justify-between gap-2 text-xs pt-1">
-            <label
-              htmlFor="opponent-select"
-              className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap"
-            >
-              {t.opponentLabel}
-            </label>
-            <select
-              id="opponent-select"
-              value={opponentMode}
-              onChange={(e) => onChangeOpponentMode(e.target.value as OpponentMode)}
-              className="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-800 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            >
-              <option value="none">{t.oppNone}</option>
-              <option value="static">{t.oppStatic}</option>
-              <option value="patrol">{t.oppPatrol}</option>
-              <option value="aggressive">{t.oppAggressive}</option>
-            </select>
-          </div>
-          <div className="w-full flex items-center justify-between gap-2 text-xs">
-            <label
-              htmlFor="starting-mode-select"
-              className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap inline-flex items-center gap-1"
-            >
-              <span>{lang === 'es' ? 'Salida' : 'Start Style'}</span>
-              <HelpTip
-                align="left"
-                lang={lang}
-                title={lang === 'es' ? 'Salida del combate' : 'Match start pose'}
-                body={
-                  lang === 'es'
-                    ? 'Posición inicial de los dos robots al comenzar el duelo: De frente (0°), De lado (90°) o De espaldas (180°).'
-                    : 'Starting orientation of both robots when the match begins: Head-On (0°), Sideways (90°), or Back-to-Back (180°).'
-                }
-              />
-            </label>
-            <select
-              id="starting-mode-select"
-              title={
-                lang === 'es'
-                  ? 'Elige una de las 3 salidas de competencia: De frente, De lado o De espaldas'
-                  : 'Choose one of the 3 competition starts: Head-On, Sideways, or Back-to-Back'
-              }
-              value={startingMode}
-              onChange={(e) => onChangeStartingMode(Number(e.target.value) as 0 | 1 | 2)}
-              className="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-800 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            >
-              <option value={0}>{lang === 'es' ? '1. Frente a frente (Ronda 1)' : '1. Head-On (Round 1)'}</option>
-              <option value={1}>{lang === 'es' ? '2. Lado a lado · opuestos (Ronda 2)' : '2. Side-by-Side · opposite (Round 2)'}</option>
-              <option value={2}>{lang === 'es' ? '3. Espalda con espalda (Ronda 3)' : '3. Back-to-Back (Round 3)'}</option>
-            </select>
-          </div>
+          {simPurpose === 'battle' && (
+            <>
+              <div className="w-full flex items-center justify-between gap-2 text-xs pt-1">
+                <label
+                  htmlFor="opponent-select"
+                  className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap"
+                >
+                  {t.opponentLabel}
+                </label>
+                <select
+                  id="opponent-select"
+                  value={opponentMode}
+                  onChange={(e) => onChangeOpponentMode(e.target.value as OpponentMode)}
+                  className="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-800 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value="none">{t.oppNone}</option>
+                  <option value="static">{t.oppStatic}</option>
+                  <option value="patrol">{t.oppPatrol}</option>
+                  <option value="aggressive">{t.oppAggressive}</option>
+                </select>
+              </div>
+              <div className="w-full flex items-center justify-between gap-2 text-xs">
+                <label
+                  htmlFor="starting-mode-select"
+                  className="text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap inline-flex items-center gap-1"
+                >
+                  <span>{lang === 'es' ? 'Salida' : 'Start Style'}</span>
+                  <HelpTip
+                    align="left"
+                    lang={lang}
+                    title={lang === 'es' ? 'Salida del combate' : 'Match start pose'}
+                    body={
+                      lang === 'es'
+                        ? 'Posición inicial de los dos robots al comenzar el duelo: De frente (0°), De lado (90°) o De espaldas (180°).'
+                        : 'Starting orientation of both robots when the match begins: Head-On (0°), Sideways (90°), or Back-to-Back (180°).'
+                    }
+                  />
+                </label>
+                <select
+                  id="starting-mode-select"
+                  title={
+                    lang === 'es'
+                      ? 'Elige una de las 3 salidas de competencia: De frente, De lado o De espaldas'
+                      : 'Choose one of the 3 competition starts: Head-On, Sideways, or Back-to-Back'
+                  }
+                  value={startingMode}
+                  onChange={(e) => onChangeStartingMode(Number(e.target.value) as 0 | 1 | 2)}
+                  className="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-800 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value={0}>{lang === 'es' ? '1. Frente a frente (Ronda 1)' : '1. Head-On (Round 1)'}</option>
+                  <option value={1}>{lang === 'es' ? '2. Lado a lado · opuestos (Ronda 2)' : '2. Side-by-Side · opposite (Round 2)'}</option>
+                  <option value={2}>{lang === 'es' ? '3. Espalda con espalda (Ronda 3)' : '3. Back-to-Back (Round 3)'}</option>
+                </select>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1993,7 +2212,7 @@ export const SimulatorPanel: React.FC<SimulatorPanelProps> = ({
       {viewMode !== 'explorer' && (
         <>
           {(() => {
-            const behavior = explainRobotBehavior(hardware, simRunning, lang);
+            const behavior = explainRobotBehavior(hardware, simRunning, lang, simPurpose);
             const toneStyle =
               behavior.tone === 'warning'
                 ? 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100'

@@ -4,6 +4,8 @@ import {
   CircuitPythonSimVM,
   computeIrSensors,
   createInitialHardwareState,
+  createTestBenchHardwareState,
+  describeMotorDriveState,
   getStartingModeForRound,
   isPointOnWhiteRing,
   stepPhysics,
@@ -295,5 +297,35 @@ test('CircuitPythonSimVM preserves exact 1-based line numbers across comments, b
   assert.equal(vm.stepOnce().line, 10); // final = total * 2
 });
 
+test('createTestBenchHardwareState configures center, sonar_target, and white_line test scenarios', () => {
+  const center = createTestBenchHardwareState('center');
+  assert.equal(center.robot.x, 0);
+  assert.equal(center.robot.y, 0);
+  assert.equal(center.opponent.active, false);
+  assert.equal(center.ultrasonicCm, -1);
 
+  const sonarTarget = createTestBenchHardwareState('sonar_target');
+  assert.equal(sonarTarget.opponent.active, true);
+  assert.equal(sonarTarget.opponent.mode, 'static');
+  assert.ok(sonarTarget.ultrasonicCm > 15 && sonarTarget.ultrasonicCm < 24);
 
+  const whiteLine = createTestBenchHardwareState('white_line');
+  assert.equal(whiteLine.opponent.active, false);
+  assert.ok(whiteLine.irSensors.some((s) => s.onWhite));
+  const stepped = stepPhysics({ ...whiteLine, motor1: 0.5, motor2: 0.5 }, 0.08);
+  assert.ok(stepped.irSensors.some((s) => s.onWhite));
+});
+
+test('describeMotorDriveState reports clear labels for idle, forward, reverse, curves, and pivots', () => {
+  assert.deepEqual(describeMotorDriveState(0, 0, 'es'), { label: 'Detenido', tone: 'idle' });
+  assert.deepEqual(describeMotorDriveState(0.8, 0.8, 'es'), { label: 'Avanzando', tone: 'forward' });
+  assert.deepEqual(describeMotorDriveState(-0.6, -0.6, 'es'), { label: 'Retrocediendo', tone: 'reverse' });
+  assert.deepEqual(describeMotorDriveState(0.7, -0.7, 'es'), {
+    label: 'Giro sobre eje (Der.)',
+    tone: 'turn_right',
+  });
+  assert.deepEqual(describeMotorDriveState(-0.7, 0.7, 'en'), {
+    label: 'Pivot Left',
+    tone: 'turn_left',
+  });
+});

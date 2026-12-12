@@ -254,6 +254,94 @@ export function createInitialHardwareState(
   };
 }
 
+export type TestScenarioPreset = 'center' | 'sonar_target' | 'white_line';
+
+export function createTestBenchHardwareState(
+  scenario: TestScenarioPreset = 'center',
+): SimulatorHardwareState {
+  const base = createInitialHardwareState('none', 0);
+  let robot: RobotPose;
+  let opponent = {
+    x: 24,
+    y: 0,
+    heading: Math.PI,
+    active: false,
+    mode: 'none' as OpponentMode,
+    vx: 0,
+    vy: 0,
+  };
+
+  if (scenario === 'sonar_target') {
+    robot = { x: 0, y: 12, heading: -Math.PI / 2 };
+    opponent = {
+      x: 0,
+      y: -22,
+      heading: Math.PI / 2,
+      active: true,
+      mode: 'static',
+      vx: 0,
+      vy: 0,
+    };
+  } else if (scenario === 'white_line') {
+    robot = { x: 0, y: -35.5, heading: -Math.PI / 2 };
+  } else {
+    robot = { x: 0, y: 0, heading: -Math.PI / 2 };
+  }
+
+  const ir = computeIrSensors(robot);
+  const dist = computeUltrasonicDistanceCm(robot, opponent);
+  return {
+    ...base,
+    robot,
+    opponent,
+    irSensors: ir.sensors,
+    irBitmask: ir.bitmask,
+    ultrasonicCm: dist,
+    trail: [{ x: robot.x, y: robot.y }],
+  };
+}
+
+export function describeMotorDriveState(
+  motor1: number,
+  motor2: number,
+  lang: 'es' | 'en',
+): { label: string; tone: 'idle' | 'forward' | 'reverse' | 'turn_left' | 'turn_right' } {
+  const isEs = lang === 'es';
+  const eps = 0.04;
+  const active1 = Math.abs(motor1) > eps;
+  const active2 = Math.abs(motor2) > eps;
+
+  if (!active1 && !active2) {
+    return { label: isEs ? 'Detenido' : 'Idle', tone: 'idle' };
+  }
+  if (motor1 > eps && motor2 > eps) {
+    if (Math.abs(motor1 - motor2) < 0.15) {
+      return { label: isEs ? 'Avanzando' : 'Forward', tone: 'forward' };
+    }
+    return motor1 > motor2
+      ? { label: isEs ? 'Curva derecha' : 'Curve Right', tone: 'turn_right' }
+      : { label: isEs ? 'Curva izquierda' : 'Curve Left', tone: 'turn_left' };
+  }
+  if (motor1 < -eps && motor2 < -eps) {
+    if (Math.abs(motor1 - motor2) < 0.15) {
+      return { label: isEs ? 'Retrocediendo' : 'Reverse', tone: 'reverse' };
+    }
+    return motor1 < motor2
+      ? { label: isEs ? 'Reversa derecha' : 'Reverse Right', tone: 'turn_right' }
+      : { label: isEs ? 'Reversa izquierda' : 'Reverse Left', tone: 'turn_left' };
+  }
+  if (motor1 > eps && motor2 < -eps) {
+    return { label: isEs ? 'Giro sobre eje (Der.)' : 'Pivot Right', tone: 'turn_right' };
+  }
+  if (motor1 < -eps && motor2 > eps) {
+    return { label: isEs ? 'Giro sobre eje (Izq.)' : 'Pivot Left', tone: 'turn_left' };
+  }
+  if ((motor1 > eps && !active2) || (!active1 && motor2 < -eps)) {
+    return { label: isEs ? 'Giro derecha' : 'Turn Right', tone: 'turn_right' };
+  }
+  return { label: isEs ? 'Giro izquierda' : 'Turn Left', tone: 'turn_left' };
+}
+
 export function stepPhysics(
   state: SimulatorHardwareState,
   dtSeconds: number,

@@ -3,6 +3,8 @@ import type { SimulatorHardwareState } from './sumobotEngine';
 export type RoundOutcome = 'player_ippon' | 'rival_ippon' | 'draw';
 export type MatchWinner = 'player' | 'rival' | 'draw' | null;
 export type SimControlMode = 'program' | 'manual';
+export type SimPurposeMode = 'battle' | 'test';
+export type TestBenchScenario = 'center' | 'sonar_target' | 'white_line';
 
 export interface ManualDriveInput {
   forward: number; // -1..1

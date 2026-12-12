@@ -59,11 +59,21 @@ export function explainRobotBehavior(
   hardware: SimulatorHardwareState,
   simRunning: boolean,
   lang: LangCode,
+  purpose: 'battle' | 'test' = 'battle',
 ): RobotBehaviorExplanation {
   const isEs = lang === 'es';
   const motion = describeMotorMotion(hardware.motor1, hardware.motor2, lang);
 
   if (hardware.outOfRing) {
+    if (purpose === 'test') {
+      return {
+        tone: 'warning',
+        title: isEs ? 'Fuera del anillo blanco (Prueba libre)' : 'Outside white ring (Free test)',
+        detail: isEs
+          ? `La prueba continúa sin detenerse. Estado actual: ${motion}.`
+          : `Test continues without stopping. Current motion: ${motion}.`,
+      };
+    }
     return {
       tone: 'danger',
       title: isEs ? '¡Salió del Dojo!' : 'Exited the Dojo!',
@@ -73,7 +83,7 @@ export function explainRobotBehavior(
     };
   }
 
-  if (hardware.opponentOutOfRing) {
+  if (purpose === 'battle' && hardware.opponentOutOfRing) {
     return {
       tone: 'success',
       title: isEs ? '¡Sacaste al rival del ring!' : 'Opponent pushed out!',
@@ -87,9 +97,14 @@ export function explainRobotBehavior(
     return {
       tone: 'neutral',
       title: isEs ? 'Robot listo para probar' : 'Robot ready to test',
-      detail: isEs
-        ? 'Pulsa "Iniciar Simulador" para ver en vivo qué detectan los sensores y por qué se mueve.'
-        : 'Press "Play Sim" to see live what the sensors detect and why the robot moves.',
+      detail:
+        purpose === 'test'
+          ? isEs
+            ? 'Modo libre activo: prueba motores, giros, NeoPixel o sensores sin reglas de torneo.'
+            : 'Free test mode active: test motors, turns, NeoPixel, or sensors without tournament rules.'
+          : isEs
+            ? 'Pulsa "Iniciar Simulador" para ver en vivo qué detectan los sensores y por qué se mueve.'
+            : 'Press "Play Sim" to see live what the sensors detect and why the robot moves.',
     };
   }
 
@@ -100,27 +115,49 @@ export function explainRobotBehavior(
       title: isEs
         ? `Borde blanco detectado (${whiteSensors.join(', ')})`
         : `White border detected (${whiteSensors.join(', ')})`,
-      detail: isEs
-        ? `Para no salirse del Dojo, el robot responde: ${motion}.`
-        : `To stay inside the Dojo, the robot is ${motion}.`,
+      detail:
+        purpose === 'test'
+          ? isEs
+            ? `Lectura IR activa sobre la línea blanca; motores: ${motion}.`
+            : `IR reading active over white line; motors: ${motion}.`
+          : isEs
+            ? `Para no salirse del Dojo, el robot responde: ${motion}.`
+            : `To stay inside the Dojo, the robot is ${motion}.`,
     };
   }
 
   if (hardware.ultrasonicCm > 0 && hardware.ultrasonicCm <= 45) {
     return {
-      tone: 'attack',
-      title: isEs
-        ? `Rival detectado al frente (${hardware.ultrasonicCm.toFixed(0)} cm)`
-        : `Opponent spotted ahead (${hardware.ultrasonicCm.toFixed(0)} cm)`,
-      detail: isEs
-        ? `El sensor de distancia ve al oponente y el robot está ${motion}.`
-        : `The distance sensor sees the opponent and the robot is ${motion}.`,
+      tone: purpose === 'test' ? 'neutral' : 'attack',
+      title:
+        purpose === 'test'
+          ? isEs
+            ? `Obstáculo frente al HC-SR04 (${hardware.ultrasonicCm.toFixed(0)} cm)`
+            : `Object ahead of HC-SR04 (${hardware.ultrasonicCm.toFixed(0)} cm)`
+          : isEs
+            ? `Rival detectado al frente (${hardware.ultrasonicCm.toFixed(0)} cm)`
+            : `Opponent spotted ahead (${hardware.ultrasonicCm.toFixed(0)} cm)`,
+      detail:
+        purpose === 'test'
+          ? isEs
+            ? `El sensor ultrasónico mide ${hardware.ultrasonicCm.toFixed(1)} cm; el robot está ${motion}.`
+            : `Ultrasonic sensor reads ${hardware.ultrasonicCm.toFixed(1)} cm; robot is ${motion}.`
+          : isEs
+            ? `El sensor de distancia ve al oponente y el robot está ${motion}.`
+            : `The distance sensor sees the opponent and the robot is ${motion}.`,
     };
   }
 
   return {
     tone: 'neutral',
-    title: isEs ? 'Buscando al rival en la arena' : 'Scanning the arena for opponent',
+    title:
+      purpose === 'test'
+        ? isEs
+          ? 'Probando código en modo libre'
+          : 'Running free test script'
+        : isEs
+          ? 'Buscando al rival en la arena'
+          : 'Scanning the arena for opponent',
     detail: isEs
       ? `Piso negro seguro y nada al frente; el robot está ${motion}.`
       : `Safe black floor and clear ahead; the robot is ${motion}.`,
