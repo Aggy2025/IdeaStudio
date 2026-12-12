@@ -128,7 +128,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </button>
 
-          {/* Path 3: Juegos IdeaSense (IdeaPlay) */}
+          {/* Path 3: Juegos (IdeaPlay) */}
           <button
             type="button"
             data-testid="home-ideaplay-card"
@@ -153,7 +153,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   IdeaPlay
                 </div>
                 <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
-                  {isEs ? 'Juegos IdeaSense' : 'IdeaSense Games'}
+                  {isEs ? 'Juegos' : 'Games'}
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   {isEs
@@ -163,7 +163,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-600 dark:text-violet-400 group-hover:translate-x-1 transition-transform relative z-10">
-              <span>{isEs ? 'Abrir Juegos IdeaSense' : 'Open IdeaSense Games'}</span>
+              <span>{isEs ? 'Abrir Juegos' : 'Open Games'}</span>
               <span>→</span>
             </div>
           </button>

@@ -27,7 +27,7 @@ export const Footer: React.FC<FooterProps> = ({
     { id: 'home', label: isEs ? 'Inicio' : 'Home' },
     { id: 'workspace', label: t.navWorkspace },
     { id: 'lab', label: isEs ? 'Laboratorio' : 'Laboratory' },
-    { id: 'ideaplay', label: isEs ? 'Juegos IdeaSense' : 'IdeaSense Games' },
+    { id: 'ideaplay', label: isEs ? 'Juegos' : 'Games' },
     { id: 'docs', label: t.navDocs },
   ];
 

@@ -13,6 +13,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        useCredentials: true,
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'ideaboard.svg', 'explorer.svg'],
         manifest: {
           id: './',

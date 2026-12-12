@@ -36,7 +36,7 @@ En robótica educativa, los estudiantes suelen alternar entre editores externos,
 - **Sumo IA:** control por gestos o visión mediante cámara web usando modelos de *Teachable Machine*.
 - **Bluetooth (BLE):** control inalámbrico en vivo mediante pad táctil y teclado para robots compatibles con BLE.
 
-### 3. IdeaPlay (Juegos IdeaSense + Dojo Sumo)
+### 3. IdeaPlay (Juegos)
 Incluye 6 juegos arcade conectables por USB con **IdeaSense Explorer** o **IdeaBoard + Sumobot**, además de soporte para teclado y **Pad Virtual** táctil adaptativo:
 - **`01. Cóndor-1`:** combate aéreo controlado con inclinación y botones A/B/C.
 - **`02. Escudo 5×5`:** defensa orbital rotando el deflector de plasma.

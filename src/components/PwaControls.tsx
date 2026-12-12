@@ -8,48 +8,77 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
+    typeof window !== 'undefined' ? window.__ideastudioDeferredPrompt ?? null : null,
+  );
+  const [isInstalled, setIsInstalled] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      Boolean(window.__ideastudioAppInstalled) ||
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true
+    );
+  });
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
+    const syncState = () => {
+      const isStandalone =
+        Boolean(window.__ideastudioAppInstalled) ||
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+      setIsInstalled(isStandalone);
+      setDeferredPrompt(window.__ideastudioDeferredPrompt ?? null);
+    };
+
+    syncState();
 
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(ua));
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
+      window.__ideastudioDeferredPrompt = e as BeforeInstallPromptEvent;
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
 
     const handleAppInstalled = () => {
+      window.__ideastudioDeferredPrompt = null;
+      window.__ideastudioAppInstalled = true;
       setIsInstalled(true);
       setDeferredPrompt(null);
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('ideastudio-pwa-state', syncState);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('ideastudio-pwa-state', syncState);
     };
   }, []);
 
   const install = async () => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setIsInstalled(true);
+    const activePrompt = deferredPrompt ?? window.__ideastudioDeferredPrompt ?? null;
+    if (!activePrompt) return 'unavailable' as const;
+    try {
+      await activePrompt.prompt();
+      const { outcome } = await activePrompt.userChoice;
+      window.__ideastudioDeferredPrompt = null;
       setDeferredPrompt(null);
-      return true;
+      if (outcome === 'accepted') {
+        window.__ideastudioAppInstalled = true;
+        setIsInstalled(true);
+        return 'accepted' as const;
+      }
+      return 'dismissed' as const;
+    } catch {
+      window.__ideastudioDeferredPrompt = null;
+      setDeferredPrompt(null);
+      return 'error' as const;
     }
-    return false;
   };
 
   return {
@@ -101,9 +130,15 @@ export const PWAInstallButton: React.FC<{ lang: LangCode }> = ({ lang }) => {
   const currentUrl =
     typeof window !== 'undefined' ? window.location.href : './';
 
-  const handleClick = () => {
-    if (isInstallable) {
-      void install();
+  const handleClick = async () => {
+    const hasPrompt =
+      isInstallable ||
+      (typeof window !== 'undefined' && Boolean(window.__ideastudioDeferredPrompt));
+    if (hasPrompt) {
+      const result = await install();
+      if (result === 'error' || result === 'unavailable') {
+        setShowGuide(true);
+      }
       return;
     }
     setShowGuide(true);
@@ -114,7 +149,9 @@ export const PWAInstallButton: React.FC<{ lang: LangCode }> = ({ lang }) => {
       <button
         type="button"
         data-testid="pwa-install-btn"
-        onClick={handleClick}
+        onClick={() => {
+          void handleClick();
+        }}
         aria-label={isEs ? 'Instalar App' : 'Install App'}
         title={
           isEs
@@ -209,17 +246,30 @@ export const PWAInstallButton: React.FC<{ lang: LangCode }> = ({ lang }) => {
                 </a>
               </div>
             ) : (
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                {isEs ? (
-                  <>
-                    En <strong>Chrome o Edge</strong>, haz clic en el ícono de instalar en la barra de direcciones o abre el menú del navegador y selecciona <strong>Instalar IdeaStudio</strong> para usarla sin conexión.
-                  </>
-                ) : (
-                  <>
-                    In <strong>Chrome or Edge</strong>, click the install icon in the address bar or open the browser menu and choose <strong>Install IdeaStudio</strong> for offline access.
-                  </>
-                )}
-              </p>
+              <div className="space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                <p>
+                  {isEs ? (
+                    <>
+                      En <strong>Google Chrome o Microsoft Edge</strong>, haz clic en el ícono de instalar en la barra de direcciones (a la derecha de la URL).
+                    </>
+                  ) : (
+                    <>
+                      In <strong>Google Chrome or Microsoft Edge</strong>, click the install icon in the address bar (on the right side of the URL).
+                    </>
+                  )}
+                </p>
+                <p>
+                  {isEs ? (
+                    <>
+                      Si no ves el ícono, abre el menú del navegador (<strong>⋮</strong> o <strong>⋯</strong>) → <strong>Transmitir, guardar y compartir</strong> → <strong>Instalar IdeaStudio</strong>. (No disponible en modo Incógnito).
+                    </>
+                  ) : (
+                    <>
+                      If the icon is hidden, open the browser menu (<strong>⋮</strong> or <strong>⋯</strong>) → <strong>Cast, save, and share</strong> → <strong>Install IdeaStudio</strong>. (Unavailable in Incognito mode).
+                    </>
+                  )}
+                </p>
+              </div>
             )}
 
             <button

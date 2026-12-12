@@ -102,8 +102,8 @@ export const NAV_SECTIONS: NavSectionMeta[] = [
   },
   {
     id: 'ideaplay',
-    labelEs: 'Juegos IdeaSense',
-    labelEn: 'IdeaSense Games',
+    labelEs: 'Juegos',
+    labelEn: 'Games',
     descEs: 'IdeaPlay: minijuegos interactivos para IdeaBoard + Sumobot (Dojo Sumo) e IdeaSense Explorer por USB o pad táctil.',
     descEn: 'IdeaPlay: interactive mini-games for IdeaBoard + Sumobot (Dojo Sumo) and IdeaSense Explorer via USB or touch pad.',
     keywords: [
